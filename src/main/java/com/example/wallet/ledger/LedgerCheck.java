@@ -24,12 +24,13 @@ class LedgerCheck {
 
 	private final JdbcClient jdbc;
 
-	/** Not a number until the first check, so a monitor cannot mistake "unknown" for "fine". */
-	private volatile double mismatches = Double.NaN;
+	/** Null until the first check. */
+	private volatile Integer mismatches;
 
 	LedgerCheck(JdbcClient jdbc, MeterRegistry metrics) {
 		this.jdbc = jdbc;
-		Gauge.builder("wallet.ledger.mismatches", this, (check) -> check.mismatches)
+		// A gauge without a number shows as "not a number", so nobody can mistake "unknown" for "fine".
+		Gauge.builder("wallet.ledger.mismatches", () -> this.mismatches)
 			.description("Accounts whose balance differed from their entries in the last check")
 			.register(metrics);
 	}
