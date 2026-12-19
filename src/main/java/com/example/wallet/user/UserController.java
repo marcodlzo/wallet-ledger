@@ -9,10 +9,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -41,8 +43,9 @@ class UserController {
 	}
 
 	@PostMapping("/login")
-	AccessToken login(@Valid @RequestBody LoginRequest request) {
-		return this.users.login(request.mobileNumber(), request.password());
+	AccessToken login(@Valid @RequestBody LoginRequest request,
+			@RequestHeader(name = HttpHeaders.USER_AGENT, defaultValue = "Unknown device") String device) {
+		return this.users.login(request.mobileNumber(), request.password(), device);
 	}
 
 	record RegisterRequest(@NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,

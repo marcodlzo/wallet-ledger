@@ -3,7 +3,6 @@ package com.example.wallet.user;
 import java.time.Instant;
 import java.util.List;
 
-import com.example.wallet.security.JwtProperties;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -17,25 +16,21 @@ class AccessTokens {
 
 	private final JwtEncoder encoder;
 
-	private final JwtProperties properties;
-
-	AccessTokens(JwtEncoder encoder, JwtProperties properties) {
+	AccessTokens(JwtEncoder encoder) {
 		this.encoder = encoder;
-		this.properties = properties;
 	}
 
-	AccessToken issueTo(User user) {
-		Instant now = Instant.now();
-		Instant expiresAt = now.plus(this.properties.lifetime());
+	AccessToken issueTo(User user, Session session) {
 		JwtClaimsSet claims = JwtClaimsSet.builder()
+			.id(session.getId().toString())
 			.subject(user.getId().toString())
-			.issuedAt(now)
-			.expiresAt(expiresAt)
+			.issuedAt(session.getCreatedAt())
+			.expiresAt(session.getExpiresAt())
 			.claim("roles", List.of(user.getRole().name()))
 			.build();
 		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
 		return new AccessToken(this.encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue(),
-				expiresAt);
+				session.getExpiresAt());
 	}
 
 	record AccessToken(String accessToken, Instant expiresAt) {

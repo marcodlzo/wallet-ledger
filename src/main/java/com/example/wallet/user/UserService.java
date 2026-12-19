@@ -1,8 +1,10 @@
 package com.example.wallet.user;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.example.wallet.security.JwtProperties;
 import com.example.wallet.user.AccessTokens.AccessToken;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,12 +19,19 @@ public class UserService {
 
 	private final AccessTokens tokens;
 
+	private final SessionRepository sessions;
+
+	private final Duration sessionLifetime;
+
 	private final String hashForUnknownUsers;
 
-	UserService(UserRepository users, PasswordEncoder passwordEncoder, AccessTokens tokens) {
+	UserService(UserRepository users, PasswordEncoder passwordEncoder, AccessTokens tokens,
+			SessionRepository sessions, JwtProperties properties) {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
 		this.tokens = tokens;
+		this.sessions = sessions;
+		this.sessionLifetime = properties.lifetime();
 		this.hashForUnknownUsers = passwordEncoder.encode(UUID.randomUUID().toString());
 	}
 
@@ -39,12 +48,19 @@ public class UserService {
 		return this.users.findById(userId).orElseThrow();
 	}
 
-	AccessToken login(String mobileNumber, String password) {
+	AccessToken login(String mobileNumber, String password, String device) {
 		Optional<User> user = this.users.findByMobileNumber(mobileNumber);
 		// Always check a hash, so response time does not reveal which numbers exist.
 		String hash = user.map(User::getPasswordHash).orElse(this.hashForUnknownUsers);
 		boolean passwordMatches = this.passwordEncoder.matches(password, hash);
-		return user.filter((found) -> passwordMatches).map(this.tokens::issueTo).orElseThrow(InvalidLoginException::new);
+		return user.filter((found) -> passwordMatches)
+			.map((found) -> openSession(found, device))
+			.orElseThrow(InvalidLoginException::new);
+	}
+
+	private AccessToken openSession(User user, String device) {
+		Session session = this.sessions.save(new Session(user.getId(), device, this.sessionLifetime));
+		return this.tokens.issueTo(user, session);
 	}
 
 	void ensureAgentExists(String mobileNumber, String password) {
