@@ -12,6 +12,7 @@ import {
  * @param payment.title heading of the first step
  * @param payment.verb what the confirm button says before the amount
  * @param payment.check returns messages by field name if the details cannot work
+ * @param payment.describeLimit loads a sentence about how much the person can send, if there is a limit
  * @param payment.takesNote whether the person can add a note
  * @param payment.post moves the money, given { accountId, amount, note } and the idempotency key
  * @param payment.onPosted called with the receipt and the masked name of the recipient
@@ -25,6 +26,10 @@ export function startPayment(slot, payment, typed = {}) {
   noteInput.value = typed.note ?? '';
   view.querySelector('[data-field="note"]').hidden = !payment.takesNote;
   onAction(view, 'close', payment.onClose);
+  const limit = view.querySelector('[data-text="limit"]');
+  limit.hidden = !payment.describeLimit;
+  // Without an answer the form still works: the limit is checked again before the review.
+  payment.describeLimit?.().then((text) => { limit.textContent = text; }, () => { limit.hidden = true; });
 
   async function checkDetails() {
     const mobileNumber = parseMobileNumber(numberInput.value);
@@ -106,6 +111,8 @@ function review(slot, payment, { mobileNumber, amount, note, recipient }, typed)
           + 'Try again to find out. It will only go through once.');
       } else if (error.title === 'Insufficient funds') {
         showNotice(view, 'Your balance is too low for this payment. Go back and enter a smaller amount.');
+      } else if (error.title === 'Daily limit reached') {
+        showNotice(view, 'This payment is above your daily limit. Go back and enter a smaller amount.');
       } else {
         showNotice(view, error.message);
       }

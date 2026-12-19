@@ -116,6 +116,11 @@ export function lookUpRecipient(mobileNumber) {
   return request('POST', '/recipient-lookups', { mobileNumber });
 }
 
+/** How much this person may send per day, and how much of that is left today. */
+export function getTransferLimit() {
+  return request('GET', '/transfer-limit');
+}
+
 export function transfer(details, idempotencyKey) {
   return request('POST', '/transfers', details, { 'Idempotency-Key': idempotencyKey });
 }

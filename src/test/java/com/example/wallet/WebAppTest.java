@@ -200,6 +200,22 @@ class WebAppTest {
 	}
 
 	@Test
+	void showsTheDailyLimitBeforeSending() {
+		UUID account = this.wallet.openAccountWith("Big Sender", "70000.00");
+		UUID friend = this.wallet.openAccount("Friend");
+		this.wallet.transfer(WalletApi.newKey(), account, friend, "20000.00");
+		logInAs("Big Sender");
+		button("Send money").click();
+		assertThat(this.page.getByText("You can send up to ₱30,000.00 more today.")).isVisible();
+
+		enterPayment("Friend", "30000.01");
+
+		assertThat(this.page.getByLabel("Amount"))
+			.hasAccessibleDescription(Pattern.compile("This is above your daily limit\\."));
+		assertThat(this.page.getByLabel("Amount")).isFocused();
+	}
+
+	@Test
 	void showsWhenTheBalanceWasSpentSomewhereElse() {
 		UUID account = this.wallet.openAccountWith("Two Phones", "100.00");
 		UUID friend = this.wallet.openAccount("Friend");

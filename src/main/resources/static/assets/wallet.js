@@ -1,4 +1,6 @@
-import { NoReplyError, getAccount, getEntries, getOrOpenAccount, transfer } from './api.js';
+import {
+  NoReplyError, getAccount, getEntries, getOrOpenAccount, getTransferLimit, transfer,
+} from './api.js';
 import { onAction, render, show, showNotice, whileBusy } from './dom.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
@@ -80,13 +82,16 @@ export async function showWallet(app, profile, navigation) {
         errors.mobileNumber = 'This is your own number.';
       }
       if (amount) {
-        await refreshBalance();
+        const [{ remaining }] = await Promise.all([getTransferLimit(), refreshBalance()]);
         if (centavos(amount) > centavos(account.balance)) {
           errors.amount = `You have ${showPesos(account.balance)}. Enter a smaller amount.`;
+        } else if (centavos(amount) > centavos(remaining)) {
+          errors.amount = `This is above your daily limit. ${describeRemaining(remaining)}`;
         }
       }
       return errors;
     },
+    describeLimit: async () => describeRemaining((await getTransferLimit()).remaining),
     takesNote: true,
     post: ({ accountId, amount, note }, key) => transfer(
       { fromAccountId: account.id, toAccountId: accountId, amount, note }, key),
@@ -105,6 +110,12 @@ export async function showWallet(app, profile, navigation) {
 
   await Promise.all([refreshBalance(), refreshEntries()]);
   show(app, view);
+}
+
+function describeRemaining(amount) {
+  return centavos(amount) === 0n
+    ? 'You have reached your daily limit. You can send money again after midnight.'
+    : `You can send up to ${showPesos(amount)} more today.`;
 }
 
 function toRow(entry) {
