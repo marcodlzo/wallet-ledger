@@ -84,10 +84,12 @@ class LedgerController {
 	 */
 	@GetMapping("/accounts/{id}/entries")
 	EntryPage entries(@CurrentUserId UUID userId, @PathVariable UUID id, @RequestParam(required = false) UUID before,
+			@RequestParam(defaultValue = "BOTH") Direction direction,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
 		this.accounts.getOwnedBy(userId, id);
 		long beforeId = (before != null) ? this.entries.findId(id, before).orElse(0L) : Long.MAX_VALUE;
-		Slice<LedgerEntry> slice = this.entries.findNewestFirst(id, beforeId, PageRequest.ofSize(size));
+		Slice<LedgerEntry> slice = this.entries.findNewestFirst(id, beforeId, direction.least(), direction.most(),
+				PageRequest.ofSize(size));
 		List<UUID> transactionIds = slice.map((entry) -> entry.getTransaction().getId()).getContent();
 		Map<UUID, String> names = this.entries.findCounterparties(id, transactionIds)
 			.stream()

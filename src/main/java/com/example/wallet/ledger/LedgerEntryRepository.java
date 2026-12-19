@@ -17,10 +17,10 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 
 	@Query("""
 			select e from LedgerEntry e join fetch e.transaction
-			where e.accountId = :accountId and e.id < :beforeId
+			where e.accountId = :accountId and e.id < :beforeId and e.amount between :least and :most
 			order by e.id desc
 			""")
-	Slice<LedgerEntry> findNewestFirst(UUID accountId, long beforeId, Pageable page);
+	Slice<LedgerEntry> findNewestFirst(UUID accountId, long beforeId, long least, long most, Pageable page);
 
 	@Query("select e.id from LedgerEntry e where e.accountId = :accountId and e.transaction.id = :transactionId")
 	Optional<Long> findId(UUID accountId, UUID transactionId);

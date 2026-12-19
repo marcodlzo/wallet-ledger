@@ -207,6 +207,19 @@ class LedgerApiTest {
 	}
 
 	@Test
+	void listsOnlyMoneyInOrOnlyMoneyOut() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+		this.wallet.transfer(newKey(), ana, ben, "30.00");
+		this.wallet.transfer(newKey(), ben, ana, "10.00");
+		String entries = "/api/accounts/" + ana + "/entries?direction=";
+
+		assertThat(amountsOf(this.wallet.getAs("Ana", entries + "IN"))).containsExactly("10.00", "100.00");
+		assertThat(amountsOf(this.wallet.getAs("Ana", entries + "OUT"))).containsExactly("-30.00");
+		assertThat(this.wallet.getAs("Ana", entries + "SIDEWAYS")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
 	void nothingComesBeforeATransactionOfSomeoneElse() {
 		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
 		String other = read(this.wallet.cashIn(newKey(), this.wallet.openAccount("Ben"), "1.00"), "$.transactionId");
