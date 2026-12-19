@@ -62,10 +62,12 @@ class StatementController {
 	}
 
 	private static String describe(StatementLine line) {
-		if (line.getPerson() == null) {
-			return (line.getAmount() < 0) ? "Cash-in taken back" : "Cash in";
-		}
-		return ((line.getAmount() < 0) ? "Sent to " : "From ") + line.getPerson().maskedName();
+		return switch (line.getType()) {
+			case CASH_IN -> "Cash in";
+			case REVERSAL -> "Cash-in taken back";
+			case CASH_OUT -> "Cash out";
+			case TRANSFER -> ((line.getAmount() < 0) ? "Sent to " : "From ") + line.getPerson().maskedName();
+		};
 	}
 
 }

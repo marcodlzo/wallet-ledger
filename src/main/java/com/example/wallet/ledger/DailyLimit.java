@@ -25,7 +25,7 @@ class DailyLimit {
 	}
 
 	/**
-	 * Call this inside the transaction of the transfer, after inserting it. The lock makes
+	 * Call this inside the transaction of the transfer or cash-out, after inserting it. The lock makes
 	 * transfers from different accounts of one user queue, so each sees the one before it.
 	 */
 	void check(UUID userId, Money amount, Instant now) {
@@ -42,7 +42,7 @@ class DailyLimit {
 
 	private Money leftOnDayOf(UUID userId, Instant now) {
 		Instant midnight = ManilaTime.startOf(ManilaTime.of(now).toLocalDate());
-		Money sent = new Money(this.transactions.sumOfTransfersSince(userId, midnight));
+		Money sent = new Money(this.transactions.sumOfSpendingSince(userId, midnight));
 		return this.daily.plus(sent.negated());
 	}
 

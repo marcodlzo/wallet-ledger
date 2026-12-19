@@ -35,6 +35,8 @@ class LedgerTransaction {
 
 	private UUID reverses;
 
+	private UUID customerId;
+
 	private Instant createdAt;
 
 	protected LedgerTransaction() {

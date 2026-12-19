@@ -76,6 +76,20 @@ public class LedgerService {
 	}
 
 	/**
+	 * @param useCode uses up the consent of the customer, or throws. It runs in the same
+	 * transaction, so a refused cash-out does not use it up.
+	 */
+	@Transactional
+	public Receipt cashOut(UUID agentId, String idempotencyKey, UUID customerId, UUID accountId, Money amount,
+			Runnable useCode) {
+		return post(Posting.cashOut(agentId, idempotencyKey, customerId, accountId, amount), (source, target, now) -> {
+			useCode.run();
+			requireFunds(source, amount);
+			this.dailyLimit.check(customerId, amount, now);
+		});
+	}
+
+	/**
 	 * Everything here is one database transaction. If any step fails, the claim on the
 	 * idempotency key is rolled back too, so the client can retry with the same key.
 	 */
@@ -86,7 +100,7 @@ public class LedgerService {
 
 		int inserted = this.transactions.insertIfKeyIsNew(transactionId, posting.type().name(), amount.centavos(),
 				posting.requestedBy(), posting.idempotencyKey(), posting.fingerprint(), posting.note(),
-				Objects.toString(posting.reverses(), null), now);
+				Objects.toString(posting.reverses(), null), Objects.toString(posting.customerId(), null), now);
 		if (inserted == 0) {
 			return replay(posting);
 		}

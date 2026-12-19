@@ -5,6 +5,8 @@ public enum TransactionType {
 	CASH_IN, TRANSFER,
 
 	/** Takes back a cash-in that was wrong. */
-	REVERSAL
+	REVERSAL,
+
+	CASH_OUT
 
 }

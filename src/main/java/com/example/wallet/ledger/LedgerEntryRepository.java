@@ -35,8 +35,8 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 
 	/** Entries of one account from start until just before end. The person is null for a cash-in. */
 	@Query("""
-			select t.id as transactionId, t.createdAt as createdAt, t.note as note, e.amount as amount,
-			       e.balanceAfter as balanceAfter, u as person
+			select t.id as transactionId, t.type as type, t.createdAt as createdAt, t.note as note,
+			       e.amount as amount, e.balanceAfter as balanceAfter, u as person
 			from LedgerEntry e join e.transaction t
 			join LedgerEntry other on other.transaction = t and other.accountId <> e.accountId
 			join Account a on a.id = other.accountId left join User u on u.id = a.ownerId
@@ -86,6 +86,8 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 	interface StatementLine {
 
 		UUID getTransactionId();
+
+		TransactionType getType();
 
 		Instant getCreatedAt();
 
