@@ -252,6 +252,17 @@ class WebAppTest {
 	}
 
 	@Test
+	void saysHowLongToWaitAfterTooManyWrongPasswords() {
+		for (int i = 0; i < 5; i++) {
+			this.wallet.login(this.wallet.mobileNumberOf("Locked Out"), "not-the-password");
+		}
+
+		logInAs("Locked Out");
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("Too many attempts. Try again in 15 minutes.");
+	}
+
+	@Test
 	void stayingLoggedInSurvivesAReloadUntilLogout() {
 		this.wallet.openAccount("Reloader");
 		logInAs("Reloader");

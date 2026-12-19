@@ -3,11 +3,18 @@ const TIMEOUT_MS = 15_000;
 
 /** The server understood the request and refused it. Nothing was changed. */
 export class RefusedError extends Error {
-  constructor(status, problem) {
-    super(problem?.detail ?? `The server answered with status ${status}.`);
+  constructor(status, problem, retryAfterSeconds) {
+    super(status === 429
+      ? `Too many attempts. Try again in ${showMinutes(retryAfterSeconds)}.`
+      : problem?.detail ?? `The server answered with status ${status}.`);
     this.status = status;
     this.title = problem?.title;
   }
+}
+
+function showMinutes(seconds) {
+  const minutes = Math.ceil(seconds / 60);
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
 }
 
 /** No usable answer. The server may or may not have done what was asked. */
@@ -53,7 +60,7 @@ async function request(method, path, body, headers = {}) {
     window.dispatchEvent(new Event('login-expired'));
   }
   if (!response.ok) {
-    throw new RefusedError(response.status, readProblem(text));
+    throw new RefusedError(response.status, readProblem(text), Number(response.headers.get('Retry-After')));
   }
   return text ? JSON.parse(text) : null;
 }
