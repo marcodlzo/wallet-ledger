@@ -32,6 +32,7 @@ export function showCounter(app, profile, navigation) {
       check: () => ({}),
       post: ({ accountId, amount }, key) => cashIn({ accountId, amount }, key),
       onPosted: ({ transactionId }) => refresh(transactionId),
+      closeLabel: 'Clear',
       onClose: serveNextCustomer,
     });
   }

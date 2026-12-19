@@ -17,6 +17,7 @@ import {
  * @param payment.takesNote whether the person can add a note
  * @param payment.post moves the money, given { accountId, amount, note } and the idempotency key
  * @param payment.onPosted called with the receipt
+ * @param payment.closeLabel what the button that leaves the first step says, if not "Cancel"
  * @param payment.onClose called when the person leaves the steps
  */
 export function startPayment(slot, payment, typed = {}) {
@@ -27,6 +28,7 @@ export function startPayment(slot, payment, typed = {}) {
   noteInput.value = typed.note ?? '';
   view.querySelector('[data-field="note"]').hidden = !payment.takesNote;
   onAction(view, 'close', payment.onClose);
+  view.querySelector('[data-action="close"]').textContent = payment.closeLabel ?? 'Cancel';
   const limit = view.querySelector('[data-text="limit"]');
   limit.hidden = !payment.describeLimit;
   // Without an answer the form still works: the limit is checked again before the review.
