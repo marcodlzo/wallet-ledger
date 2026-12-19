@@ -29,3 +29,16 @@ jobs:
         with:
           name: test-reports
           path: target/surefire-reports
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f compose.demo.yaml up --build --detach
+      - name: Wait until the application is healthy
+        run: curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/actuator/health
+      - name: Load the web page
+        run: curl --fail --silent --output /dev/null http://localhost:8080/
+      - if: failure()
+        run: docker compose -f compose.demo.yaml logs app
