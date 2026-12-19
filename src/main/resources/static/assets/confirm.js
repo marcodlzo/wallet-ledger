@@ -1,0 +1,48 @@
+import { NoReplyError } from './api.js';
+import { showNotice, whileBusy } from './dom.js';
+
+/**
+ * The last step before money moves. However many times the person presses the button, every
+ * request has the same key, so the server acts on it once.
+ *
+ * @param step.label what the confirm button says
+ * @param step.send sends the request, given the idempotency key
+ * @param step.onDone called with the receipt
+ * @param step.onBack called when the person goes back, after which a new key is used
+ * @param step.onClose called when the person leaves without knowing the result
+ * @param step.explain turns a refusal into a message
+ */
+export function confirmOnce(view, { label, send, onDone, onBack, onClose, explain }) {
+  const idempotencyKey = newKey();
+  const confirm = view.querySelector('[data-action="confirm"]');
+  const back = view.querySelector('[data-action="back"]');
+  const backLabel = back.textContent;
+  let resultUnknown = false;
+
+  confirm.textContent = label;
+  // Going back allows a new request with a new key. That is only safe if this one failed.
+  back.addEventListener('click', () => (resultUnknown ? onClose() : onBack()));
+  confirm.addEventListener('click', () => whileBusy(confirm, async () => {
+    showNotice(view, null);
+    back.disabled = true;
+    try {
+      onDone(await send(idempotencyKey));
+    } catch (error) {
+      resultUnknown = error instanceof NoReplyError;
+      confirm.textContent = resultUnknown ? 'Try again' : label;
+      back.textContent = resultUnknown ? 'Close' : backLabel;
+      showNotice(view, resultUnknown
+        ? 'The server did not answer, so this may or may not have gone through. '
+          + 'Try again to find out. It will only go through once.'
+        : explain(error));
+    } finally {
+      back.disabled = false;
+    }
+  }));
+}
+
+// Not crypto.randomUUID, which is missing when a phone opens the page over plain http.
+function newKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}

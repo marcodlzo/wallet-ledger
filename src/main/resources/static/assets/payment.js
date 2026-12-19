@@ -1,4 +1,5 @@
 import { NoReplyError, lookUpRecipient } from './api.js';
+import { confirmOnce } from './confirm.js';
 import { onAction, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import {
   MOBILE_NUMBER_ERROR, parseAmount, parseMobileNumber, showDay, showMobileNumber, showPesos, showTime,
@@ -73,54 +74,36 @@ export function startPayment(slot, payment, typed = {}) {
 }
 
 function review(slot, payment, { mobileNumber, amount, note, recipient }, typed) {
-  // One key for this payment, however many times it is sent. The server acts on it once.
-  const idempotencyKey = newKey();
   const view = render('payment-review', {
     name: recipient.name,
     mobileNumber: showMobileNumber(mobileNumber),
     amount: showPesos(amount),
     note,
-    confirm: `${payment.verb} ${showPesos(amount)}`,
   });
   view.querySelector('[data-field="note"]').hidden = !note;
-  const confirm = view.querySelector('[data-action="confirm"]');
-  const back = view.querySelector('[data-action="back"]');
-  let resultUnknown = false;
-
-  back.addEventListener('click', () => {
-    // Going back starts a new payment with a new key. That is only safe if this one failed.
-    if (resultUnknown) {
-      payment.onClose();
-    } else {
-      startPayment(slot, payment, typed);
-    }
-  });
-  confirm.addEventListener('click', () => whileBusy(confirm, async () => {
-    showNotice(view, null);
-    back.disabled = true;
-    try {
-      const receipt = await payment.post({ accountId: recipient.accountId, amount, note }, idempotencyKey);
+  confirmOnce(view, {
+    label: `${payment.verb} ${showPesos(amount)}`,
+    send: (idempotencyKey) => payment.post({ accountId: recipient.accountId, amount, note }, idempotencyKey),
+    onDone(receipt) {
       showReceipt(slot, payment, receipt, recipient.name);
       payment.onPosted(receipt, recipient.name);
-    } catch (error) {
-      resultUnknown = error instanceof NoReplyError;
-      confirm.textContent = resultUnknown ? 'Try again' : `${payment.verb} ${showPesos(amount)}`;
-      back.textContent = resultUnknown ? 'Close' : 'Back';
-      if (resultUnknown) {
-        showNotice(view, 'The server did not answer, so this may or may not have gone through. '
-          + 'Try again to find out. It will only go through once.');
-      } else if (error.title === 'Insufficient funds') {
-        showNotice(view, 'Your balance is too low for this payment. Go back and enter a smaller amount.');
-      } else if (error.title === 'Daily limit reached') {
-        showNotice(view, 'This payment is above your daily limit. Go back and enter a smaller amount.');
-      } else {
-        showNotice(view, error.message);
-      }
-    } finally {
-      back.disabled = false;
-    }
-  }));
+    },
+    onBack: () => startPayment(slot, payment, typed),
+    onClose: payment.onClose,
+    explain,
+  });
   show(slot, view);
+}
+
+function explain(error) {
+  switch (error.title) {
+    case 'Insufficient funds':
+      return 'Your balance is too low for this payment. Go back and enter a smaller amount.';
+    case 'Daily limit reached':
+      return 'This payment is above your daily limit. Go back and enter a smaller amount.';
+    default:
+      return error.message;
+  }
 }
 
 function showReceipt(slot, payment, receipt, name) {
@@ -132,10 +115,4 @@ function showReceipt(slot, payment, receipt, name) {
   });
   onAction(view, 'close', payment.onClose);
   show(slot, view);
-}
-
-// Not crypto.randomUUID, which is missing when a phone opens the page over plain http.
-function newKey() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
