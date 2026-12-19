@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @IntegrationTest
@@ -18,6 +19,12 @@ class SessionApiTest {
 
 	@Autowired
 	WalletApi wallet;
+
+	@Autowired
+	SessionService sessions;
+
+	@Autowired
+	JdbcClient jdbc;
 
 	String mobileNumber = newMobileNumber();
 
@@ -93,6 +100,19 @@ class SessionApiTest {
 		assertThat(changePassword(token, PASSWORD, "short")).hasStatus(HttpStatus.BAD_REQUEST);
 
 		assertThat(this.wallet.login(this.mobileNumber, PASSWORD)).hasStatusOk();
+	}
+
+	@Test
+	void theNightlyCleanupDeletesOnlyOldSessions() {
+		String old = logIn();
+		String open = logIn();
+		String oldId = read(this.wallet.getWithToken(old, "/api/sessions"), "$[1].id");
+		this.jdbc.sql("UPDATE sessions SET expires_at = now() - interval '2 days' WHERE id = ?::uuid").param(oldId).update();
+
+		this.sessions.deleteExpired();
+
+		assertThat(this.wallet.getWithToken(old, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(this.wallet.getWithToken(open, "/api/me")).hasStatusOk();
 	}
 
 	private MvcTestResult changePassword(String token, String currentPassword, String newPassword) {

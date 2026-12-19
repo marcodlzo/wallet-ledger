@@ -20,4 +20,8 @@ interface SessionRepository extends JpaRepository<Session, UUID> {
 	@Query("delete from Session s where s.userId = :userId and s.id <> :keptId")
 	void deleteOthers(UUID userId, UUID keptId);
 
+	@Modifying
+	@Query("delete from Session s where s.expiresAt < :time")
+	int deleteExpiredBefore(Instant time);
+
 }
