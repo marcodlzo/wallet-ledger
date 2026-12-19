@@ -16,7 +16,7 @@ import {
  * @param payment.describeLimit loads a sentence about how much the person can send, if there is a limit
  * @param payment.takesNote whether the person can add a note
  * @param payment.post moves the money, given { accountId, amount, note } and the idempotency key
- * @param payment.onPosted called with the receipt and the masked name of the recipient
+ * @param payment.onPosted called with the receipt
  * @param payment.onClose called when the person leaves the steps
  */
 export function startPayment(slot, payment, typed = {}) {
@@ -86,7 +86,7 @@ function review(slot, payment, { mobileNumber, amount, note, recipient }, typed)
     send: (idempotencyKey) => payment.post({ accountId: recipient.accountId, amount, note }, idempotencyKey),
     onDone(receipt) {
       showReceipt(slot, payment, receipt, recipient.name);
-      payment.onPosted(receipt, recipient.name);
+      payment.onPosted(receipt);
     },
     onBack: () => startPayment(slot, payment, typed),
     onClose: payment.onClose,

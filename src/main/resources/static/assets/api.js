@@ -137,6 +137,10 @@ export function transfer(details, idempotencyKey) {
   return request('POST', '/transfers', details, { 'Idempotency-Key': idempotencyKey });
 }
 
+export function getCashIns() {
+  return request('GET', '/cash-ins');
+}
+
 export function cashIn(details, idempotencyKey) {
   return request('POST', '/cash-ins', details, { 'Idempotency-Key': idempotencyKey });
 }

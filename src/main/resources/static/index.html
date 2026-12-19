@@ -151,7 +151,8 @@
         <div class="desk"></div>
       </section>
       <section class="page page-entries">
-        <header class="entries-header"><h2>Posted on this page</h2></header>
+        <header class="entries-header"><h2>Latest cash-ins</h2></header>
+        <p class="notice" role="alert" hidden></p>
         <table role="table">
           <thead role="rowgroup">
             <tr role="row">
@@ -162,7 +163,7 @@
           </thead>
           <tbody role="rowgroup"></tbody>
         </table>
-        <p class="empty"><strong>No cash-ins yet.</strong> This list starts again when you reload or log out.</p>
+        <p class="empty" hidden><strong>No cash-ins yet.</strong> Your last 50 will be here.</p>
       </section>
     </div>
   </template>
@@ -221,6 +222,14 @@
       <td role="cell" class="entry-details"><span data-text="details"></span> <span class="entry-note" data-text="note"></span></td>
       <td role="cell" class="entry-amount number" data-text="amount"></td>
       <td role="cell" class="entry-balance number" data-text="balance"></td>
+    </tr>
+  </template>
+
+  <template id="cash-in-row">
+    <tr role="row">
+      <td role="cell" class="entry-date"><time><span data-text="day"></span> <span data-text="time"></span></time></td>
+      <td role="cell" class="entry-details" data-text="customer"></td>
+      <td role="cell" class="entry-amount number" data-text="amount"></td>
     </tr>
   </template>
 
