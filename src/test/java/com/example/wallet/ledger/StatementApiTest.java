@@ -2,6 +2,7 @@ package com.example.wallet.ledger;
 
 import static com.example.wallet.WalletApi.body;
 import static com.example.wallet.WalletApi.newKey;
+import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.YearMonth;
@@ -46,6 +47,18 @@ class StatementApiTest {
 		assertThat(lines.get(2)).contains(",Sent to St••• B.,\"Lunch, and coffee ☕\",-120.75,1379.25,");
 		assertThat(body(statementOf("Statement Ben", ben, this.thisMonth.toString())))
 			.contains(",From St••• A.,\"Lunch, and coffee ☕\",120.75,120.75,");
+	}
+
+	@Test
+	void describesWhatHappenedAtTheCounter() {
+		UUID ana = this.wallet.openAccountWith("Statement Counter", "100.00");
+		String wrong = read(this.wallet.cashIn(newKey(), ana, "50.00"), "$.transactionId");
+		this.wallet.reverseCashIn(newKey(), UUID.fromString(wrong));
+		String code = read(this.wallet.cashOutCodeAs("Statement Counter", ana, "30.00"), "$.code");
+		this.wallet.cashOut(newKey(), "Statement Counter", code);
+
+		assertThat(body(statementOf("Statement Counter", ana, this.thisMonth.toString())))
+			.contains(",Cash-in taken back,,-50.00,100.00,", ",Cash out,,-30.00,70.00,");
 	}
 
 	@Test

@@ -1,0 +1,185 @@
+package com.example.wallet.cashout;
+
+import static com.example.wallet.WalletApi.newKey;
+import static com.example.wallet.WalletApi.read;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+
+import com.example.wallet.IntegrationTest;
+import com.example.wallet.WalletApi;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+@IntegrationTest
+class CashOutApiTest {
+
+	@Autowired
+	WalletApi wallet;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Test
+	void theAgentPaysOutCashForTheCodeOfTheCustomer() {
+		UUID account = this.wallet.openAccountWith("Payout Ana", "1000.00");
+		String code = newCode("Payout Ana", account, "400.00");
+
+		MvcTestResult cashOut = this.wallet.cashOut(newKey(), "Payout Ana", code);
+
+		assertThat(code).matches("\\d{6}");
+		assertThat(cashOut).hasStatus(HttpStatus.CREATED);
+		assertThat(read(cashOut, "$.customer")).isEqualTo("Pa••• A.");
+		assertThat(read(cashOut, "$.amount")).isEqualTo("400.00");
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
+		assertThat(read(this.wallet.getAs("Payout Ana", "/api/accounts/" + account + "/entries"), "$.items[0].type"))
+			.isEqualTo("CASH_OUT");
+	}
+
+	@Test
+	void aCodeWorksOnceButTheSameRequestCanBeRetried() {
+		UUID account = this.wallet.openAccountWith("Payout Once", "1000.00");
+		String code = newCode("Payout Once", account, "400.00");
+		String key = newKey();
+		MvcTestResult first = this.wallet.cashOut(key, "Payout Once", code);
+
+		MvcTestResult retry = this.wallet.cashOut(key, "Payout Once", code);
+		MvcTestResult again = this.wallet.cashOut(newKey(), "Payout Once", code);
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(read(retry, "$.transactionId")).isEqualTo(read(first, "$.transactionId"));
+		assertThat(again).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
+	}
+
+	@Test
+	void parallelRequestsPayOutOneCodeOnce() {
+		UUID account = this.wallet.openAccountWith("Payout Parallel", "1000.00");
+		String code = newCode("Payout Parallel", account, "100.00");
+		AtomicInteger paid = new AtomicInteger();
+
+		// Not more than the limit for wrong codes, which would also stop them.
+		IntStream.range(0, 5).parallel().forEach((i) -> {
+			if (this.wallet.cashOut(newKey(), "Payout Parallel", code).getResponse().getStatus() == 201) {
+				paid.incrementAndGet();
+			}
+		});
+
+		assertThat(paid).hasValue(1);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("900.00");
+	}
+
+	@Test
+	void aNewCodeReplacesTheOldOne() {
+		UUID account = this.wallet.openAccountWith("Payout Again", "1000.00");
+		String old = newCode("Payout Again", account, "900.00");
+		String current = newCode("Payout Again", account, "100.00");
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Again", old)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(this.wallet.cashOut(newKey(), "Payout Again", current)).hasStatus(HttpStatus.CREATED);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("900.00");
+	}
+
+	@Test
+	void anExpiredCodeIsRefused() {
+		UUID account = this.wallet.openAccountWith("Payout Late", "1000.00");
+		String code = newCode("Payout Late", account, "100.00");
+		this.jdbc.sql("UPDATE cash_out_codes SET expires_at = now() WHERE account_id = ?").param(account).update();
+
+		MvcTestResult cashOut = this.wallet.cashOut(newKey(), "Payout Late", code);
+
+		assertThat(cashOut).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(read(cashOut, "$.title")).isEqualTo("Code not accepted");
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
+	}
+
+	@Test
+	void guessingACodeIsLimited() {
+		UUID account = this.wallet.openAccountWith("Payout Target", "1000.00");
+		String code = newCode("Payout Target", account, "100.00");
+		String wrong = code.startsWith("1") ? "200000" : "100000";
+
+		for (int i = 0; i < 5; i++) {
+			assertThat(this.wallet.cashOut(newKey(), "Payout Target", wrong))
+				.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		}
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Target", code)).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
+	}
+
+	@Test
+	void aCodeDoesNotWorkForAnotherCustomer() {
+		UUID account = this.wallet.openAccountWith("Payout Owner", "1000.00");
+		this.wallet.openAccountWith("Payout Other", "1000.00");
+		String code = newCode("Payout Owner", account, "100.00");
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Other", code)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+	}
+
+	@Test
+	void onlyTheOwnerCanGetACodeAndOnlyUpToTheBalance() {
+		UUID account = this.wallet.openAccountWith("Payout Owner", "100.00");
+
+		assertThat(this.wallet.cashOutCodeAs("Payout Owner", account, "100.01"))
+			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(this.wallet.cashOutCodeAs("Payout Other", account, "10.00")).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void moneySpentAfterGettingTheCodeIsNotPaidOut() {
+		UUID account = this.wallet.openAccountWith("Payout Spender", "100.00");
+		String code = newCode("Payout Spender", account, "100.00");
+		this.wallet.transfer(newKey(), account, this.wallet.openAccount("Payout Other"), "1.00");
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Spender", code)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		this.wallet.cashIn(newKey(), account, "1.00");
+		// The refusal did not use up the code.
+		assertThat(this.wallet.cashOut(newKey(), "Payout Spender", code)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void cashOutsAndTransfersShareTheDailyLimit() {
+		UUID account = this.wallet.openAccountWith("Payout Limit", "90000.00");
+		this.wallet.transfer(newKey(), account, this.wallet.openAccount("Payout Other"), "30000.00");
+
+		String tooMuch = newCode("Payout Limit", account, "20000.01");
+		MvcTestResult refused = this.wallet.cashOut(newKey(), "Payout Limit", tooMuch);
+		String rest = newCode("Payout Limit", account, "20000.00");
+
+		assertThat(read(refused, "$.title")).isEqualTo("Daily limit reached");
+		assertThat(this.wallet.cashOut(newKey(), "Payout Limit", rest)).hasStatus(HttpStatus.CREATED);
+		assertThat(read(this.wallet.getAs("Payout Limit", "/api/transfer-limit"), "$.remaining")).isEqualTo("0.00");
+	}
+
+	@Test
+	void customersCannotPayOutCash() {
+		UUID account = this.wallet.openAccountWith("Payout Owner", "100.00");
+		String code = newCode("Payout Owner", account, "100.00");
+
+		assertThat(this.wallet.cashOutWithToken(this.wallet.tokenOf("Payout Owner"), newKey(), "Payout Owner", code))
+			.hasStatus(HttpStatus.FORBIDDEN);
+	}
+
+	@Test
+	void theCodeIsNotStoredAsItIs() {
+		UUID account = this.wallet.openAccountWith("Payout Secret", "100.00");
+		String code = newCode("Payout Secret", account, "100.00");
+
+		String row = this.jdbc.sql("SELECT row_to_json(c)::text FROM cash_out_codes c WHERE account_id = ?")
+			.param(account)
+			.query(String.class)
+			.single();
+		assertThat(row).doesNotContain("\"" + code + "\"");
+	}
+
+	private String newCode(String person, UUID accountId, String amount) {
+		return read(this.wallet.cashOutCodeAs(person, accountId, amount), "$.code");
+	}
+
+}

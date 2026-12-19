@@ -108,6 +108,21 @@ public final class WalletApi {
 		return postJson("/api/cash-ins/" + transactionId + "/reversal", token, idempotencyKey, "{}");
 	}
 
+	public MvcTestResult cashOutCodeAs(String person, UUID accountId, String amount) {
+		return postJson("/api/cash-out-codes", tokenOf(person),
+				"{\"accountId\":\"%s\",\"amount\":\"%s\"}".formatted(accountId, amount));
+	}
+
+	/** The agent pays out cash to a customer who shows this code. */
+	public MvcTestResult cashOut(String idempotencyKey, String customer, String code) {
+		return cashOutWithToken(agentToken(), idempotencyKey, customer, code);
+	}
+
+	public MvcTestResult cashOutWithToken(String token, String idempotencyKey, String customer, String code) {
+		return postJson("/api/cash-outs", token, idempotencyKey,
+				"{\"mobileNumber\":\"%s\",\"code\":\"%s\"}".formatted(mobileNumberOf(customer), code));
+	}
+
 	public UUID agentId() {
 		return UUID.fromString(read(getAsAgent("/api/me"), "$.id"));
 	}
