@@ -2,6 +2,7 @@ package com.example.wallet;
 
 import com.example.wallet.account.AccountNotFoundException;
 import com.example.wallet.account.RecipientNotFoundException;
+import com.example.wallet.ledger.DailyLimitExceededException;
 import com.example.wallet.ledger.IdempotencyKeyReusedException;
 import com.example.wallet.ledger.InsufficientFundsException;
 import com.example.wallet.ledger.SameAccountTransferException;
@@ -39,6 +40,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(InsufficientFundsException ex) {
 		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Insufficient funds", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(DailyLimitExceededException ex) {
+		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Daily limit reached", ex);
 	}
 
 	@ExceptionHandler

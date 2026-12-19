@@ -60,6 +60,25 @@ class ConcurrentTransferTest {
 		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
 	}
 
+	/** No two transfers share an account, so only the lock on the user makes them queue. */
+	@Test
+	void manyAccountsTogetherCannotPassTheDailyLimit() throws Exception {
+		List<UUID> accounts = new ArrayList<>();
+		List<UUID> friends = new ArrayList<>();
+		for (int i = 0; i < 10; i++) {
+			accounts.add(this.wallet.openAccountWith("Many Accounts", "20000.00"));
+			friends.add(this.wallet.openAccount("Friend"));
+		}
+		UUID sender = this.wallet.userId("Many Accounts");
+		Money twentyThousand = new Money(2_000_000);
+
+		List<Object> outcomes = runTogether(10, (i) -> this.ledger.transfer(sender, newKey(), accounts.get(i),
+				friends.get(i), twentyThousand, null));
+
+		assertThat(outcomes).filteredOn(Receipt.class::isInstance).hasSize(2);
+		assertThat(outcomes).filteredOn(DailyLimitExceededException.class::isInstance).hasSize(8);
+	}
+
 	@Test
 	void simultaneousRetriesWithOneKeyMoveMoneyOnce() throws Exception {
 		UUID ana = this.wallet.openAccountWith("Ana", "100.00");

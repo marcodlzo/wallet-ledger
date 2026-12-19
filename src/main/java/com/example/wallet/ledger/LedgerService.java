@@ -25,11 +25,14 @@ public class LedgerService {
 
 	private final LedgerEntryRepository entries;
 
-	LedgerService(AccountRepository accounts, LedgerTransactionRepository transactions,
-			LedgerEntryRepository entries) {
+	private final DailyLimit dailyLimit;
+
+	LedgerService(AccountRepository accounts, LedgerTransactionRepository transactions, LedgerEntryRepository entries,
+			DailyLimit dailyLimit) {
 		this.accounts = accounts;
 		this.transactions = transactions;
 		this.entries = entries;
+		this.dailyLimit = dailyLimit;
 	}
 
 	@Transactional
@@ -74,6 +77,9 @@ public class LedgerService {
 		}
 		if (!source.canPay(amount)) {
 			throw new InsufficientFundsException(from);
+		}
+		if (type == TransactionType.TRANSFER) {
+			this.dailyLimit.check(requestedBy, amount, createdAt);
 		}
 
 		LedgerTransaction transaction = this.transactions.getReferenceById(transactionId);

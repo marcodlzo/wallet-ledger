@@ -26,4 +26,17 @@ interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, U
 	int insertIfKeyIsNew(UUID id, String type, long amount, UUID requestedBy, String idempotencyKey,
 			String fingerprint, String note, Instant createdAt);
 
+	/**
+	 * Not a plain FOR UPDATE: the insert above already shares a lock on this row through its
+	 * foreign key, so two transfers would each wait for the other to let go.
+	 */
+	@Query(nativeQuery = true, value = "SELECT 1 FROM users WHERE id = :userId FOR NO KEY UPDATE")
+	int lockSender(UUID userId);
+
+	@Query("""
+			select coalesce(sum(t.amount), 0) from LedgerTransaction t
+			where t.requestedBy = :userId and t.type = TRANSFER and t.createdAt >= :start
+			""")
+	long sumOfTransfersSince(UUID userId, Instant start);
+
 }
