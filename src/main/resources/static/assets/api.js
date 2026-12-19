@@ -18,8 +18,14 @@ export function isLoggedIn() {
   return sessionStorage.getItem(TOKEN) !== null;
 }
 
-export function logOut() {
+function forgetToken() {
   sessionStorage.removeItem(TOKEN);
+}
+
+/** Does not wait for the server. If it can't be reached, the token still expires by itself. */
+export function logOut() {
+  request('POST', '/logout').catch(() => {});
+  forgetToken();
 }
 
 async function request(method, path, body, headers = {}) {
@@ -42,14 +48,14 @@ async function request(method, path, body, headers = {}) {
   if (response.status >= 500) {
     throw new NoReplyError();
   }
-  if (response.status === 401 && token) {
-    logOut();
+  if (response.status === 401 && token && token === sessionStorage.getItem(TOKEN)) {
+    forgetToken();
     window.dispatchEvent(new Event('login-expired'));
   }
   if (!response.ok) {
     throw new RefusedError(response.status, readProblem(text));
   }
-  return JSON.parse(text);
+  return text ? JSON.parse(text) : null;
 }
 
 function readProblem(text) {

@@ -29,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 
 /**
  * Uses the web page like a person would, in the Chrome that is installed on this computer.
@@ -259,9 +260,11 @@ class WebAppTest {
 		this.page.reload();
 		assertThat(heading("Reloader")).isVisible();
 
-		button("Log out").click();
+		String token = (String) this.page.evaluate("sessionStorage.getItem('wallet.accessToken')");
+		this.page.waitForResponse("**/api/logout", () -> button("Log out").click());
 		this.page.reload();
 		assertThat(heading("Log in")).isVisible();
+		assertThat(this.wallet.getWithToken(token, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
 	@Test
