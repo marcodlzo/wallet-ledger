@@ -41,9 +41,7 @@ public class LedgerService {
 
 	@Transactional
 	public Receipt cashIn(UUID agentId, String idempotencyKey, UUID accountId, Money amount) {
-		Posting cashIn = new Posting(TransactionType.CASH_IN, agentId, idempotencyKey, CASH_IN_ACCOUNT, accountId,
-				amount, null, null);
-		return post(cashIn, (source, target, now) -> requireCustomer(target));
+		return post(Posting.cashIn(agentId, idempotencyKey, accountId, amount), (source, target, now) -> requireCustomer(target));
 	}
 
 	/** @param note shown to both people, or null */
@@ -52,9 +50,7 @@ public class LedgerService {
 		if (from.equals(to)) {
 			throw new SameAccountTransferException();
 		}
-		Posting transfer = new Posting(TransactionType.TRANSFER, userId, idempotencyKey, from, to, amount, note,
-				null);
-		return post(transfer, (source, target, now) -> {
+		return post(Posting.transfer(userId, idempotencyKey, from, to, amount, note), (source, target, now) -> {
 			if (!source.isOwnedBy(userId)) {
 				throw new AccountNotFoundException(from);
 			}
@@ -71,9 +67,7 @@ public class LedgerService {
 			.findByIdAndRequestedByAndType(cashInId, agentId, TransactionType.CASH_IN)
 			.orElseThrow(() -> new CashInNotFoundException(cashInId));
 		UUID customerAccount = this.entries.findReceivingAccount(cashInId);
-		Posting reversal = new Posting(TransactionType.REVERSAL, agentId, idempotencyKey, customerAccount,
-				CASH_IN_ACCOUNT, cashIn.getAmount(), null, cashInId);
-		return post(reversal, (source, target, now) -> {
+		return post(Posting.reversal(agentId, idempotencyKey, customerAccount, cashIn), (source, target, now) -> {
 			if (cashIn.getCreatedAt().isBefore(now.minus(REVERSAL_PERIOD))) {
 				throw new ReversalTooLateException(REVERSAL_PERIOD);
 			}
