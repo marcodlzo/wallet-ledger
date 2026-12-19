@@ -48,6 +48,29 @@ class SessionApiTest {
 		assertThat(read(sessions, "$[0].device")).isEqualTo("Unknown device");
 	}
 
+	@Test
+	void aUserCanLogOutAnotherOfTheirDevices() {
+		String lostPhone = logIn();
+		String laptop = logIn();
+		String lostPhoneSession = read(this.wallet.getWithToken(laptop, "/api/sessions"), "$[1].id");
+
+		assertThat(this.wallet.deleteWithToken(laptop, "/api/sessions/" + lostPhoneSession))
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.getWithToken(lostPhone, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(this.wallet.getWithToken(laptop, "/api/me")).hasStatusOk();
+	}
+
+	@Test
+	void aUserCannotLogOutSomeoneElse() {
+		String dina = logIn();
+		String dinasSession = read(this.wallet.getWithToken(dina, "/api/sessions"), "$[0].id");
+
+		this.wallet.deleteWithToken(this.wallet.tokenOf("Ana"), "/api/sessions/" + dinasSession);
+
+		assertThat(this.wallet.getWithToken(dina, "/api/me")).hasStatusOk();
+	}
+
 	private String logIn() {
 		return read(this.wallet.login(this.mobileNumber, PASSWORD), "$.accessToken");
 	}
