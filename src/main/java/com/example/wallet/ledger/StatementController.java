@@ -63,7 +63,7 @@ class StatementController {
 
 	private static String describe(StatementLine line) {
 		if (line.getPerson() == null) {
-			return "Cash in";
+			return (line.getAmount() < 0) ? "Cash-in taken back" : "Cash in";
 		}
 		return ((line.getAmount() < 0) ? "Sent to " : "From ") + line.getPerson().maskedName();
 	}

@@ -1,8 +1,10 @@
 package com.example.wallet.ledger;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.example.wallet.account.Account;
@@ -18,6 +20,8 @@ public class LedgerService {
 
 	/** Created by the first database migration. */
 	public static final UUID CASH_IN_ACCOUNT = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+	private static final Duration REVERSAL_PERIOD = Duration.ofHours(24);
 
 	private final AccountRepository accounts;
 
@@ -38,7 +42,7 @@ public class LedgerService {
 	@Transactional
 	public Receipt cashIn(UUID agentId, String idempotencyKey, UUID accountId, Money amount) {
 		Posting cashIn = new Posting(TransactionType.CASH_IN, agentId, idempotencyKey, CASH_IN_ACCOUNT, accountId,
-				amount, null);
+				amount, null, null);
 		return post(cashIn, (source, target, now) -> requireCustomer(target));
 	}
 
@@ -48,7 +52,8 @@ public class LedgerService {
 		if (from.equals(to)) {
 			throw new SameAccountTransferException();
 		}
-		Posting transfer = new Posting(TransactionType.TRANSFER, userId, idempotencyKey, from, to, amount, note);
+		Posting transfer = new Posting(TransactionType.TRANSFER, userId, idempotencyKey, from, to, amount, note,
+				null);
 		return post(transfer, (source, target, now) -> {
 			if (!source.isOwnedBy(userId)) {
 				throw new AccountNotFoundException(from);
@@ -56,6 +61,23 @@ public class LedgerService {
 			requireCustomer(target);
 			requireFunds(source, amount);
 			this.dailyLimit.check(userId, amount, now);
+		});
+	}
+
+	/** For a cash-in of the wrong amount, or to the wrong customer. Works until the customer spends the money. */
+	@Transactional
+	public Receipt reverseCashIn(UUID agentId, String idempotencyKey, UUID cashInId) {
+		LedgerTransaction cashIn = this.transactions
+			.findByIdAndRequestedByAndType(cashInId, agentId, TransactionType.CASH_IN)
+			.orElseThrow(() -> new CashInNotFoundException(cashInId));
+		UUID customerAccount = this.entries.findReceivingAccount(cashInId);
+		Posting reversal = new Posting(TransactionType.REVERSAL, agentId, idempotencyKey, customerAccount,
+				CASH_IN_ACCOUNT, cashIn.getAmount(), null, cashInId);
+		return post(reversal, (source, target, now) -> {
+			if (cashIn.getCreatedAt().isBefore(now.minus(REVERSAL_PERIOD))) {
+				throw new ReversalTooLateException(REVERSAL_PERIOD);
+			}
+			requireFunds(source, cashIn.getAmount());
 		});
 	}
 
@@ -69,7 +91,8 @@ public class LedgerService {
 		Money amount = posting.amount();
 
 		int inserted = this.transactions.insertIfKeyIsNew(transactionId, posting.type().name(), amount.centavos(),
-				posting.requestedBy(), posting.idempotencyKey(), posting.fingerprint(), posting.note(), now);
+				posting.requestedBy(), posting.idempotencyKey(), posting.fingerprint(), posting.note(),
+				Objects.toString(posting.reverses(), null), now);
 		if (inserted == 0) {
 			return replay(posting);
 		}
@@ -89,7 +112,7 @@ public class LedgerService {
 	private Receipt replay(Posting posting) {
 		LedgerTransaction original = this.transactions
 			.findByRequestedByAndIdempotencyKey(posting.requestedBy(), posting.idempotencyKey())
-			.orElseThrow();
+			.orElseThrow(() -> new AlreadyReversedException(posting.reverses()));
 		if (!original.wasCreatedBy(posting.fingerprint())) {
 			throw new IdempotencyKeyReusedException();
 		}

@@ -33,6 +33,8 @@ class LedgerTransaction {
 
 	private String note;
 
+	private UUID reverses;
+
 	private Instant createdAt;
 
 	protected LedgerTransaction() {
@@ -43,7 +45,11 @@ class LedgerTransaction {
 	}
 
 	Receipt toReceipt() {
-		return new Receipt(this.id, this.type, new Money(this.amount), this.createdAt);
+		return new Receipt(this.id, this.type, getAmount(), this.createdAt);
+	}
+
+	Money getAmount() {
+		return new Money(this.amount);
 	}
 
 	UUID getId() {

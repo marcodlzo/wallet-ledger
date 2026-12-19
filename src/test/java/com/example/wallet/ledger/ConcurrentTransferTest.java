@@ -1,6 +1,7 @@
 package com.example.wallet.ledger;
 
 import static com.example.wallet.WalletApi.newKey;
+import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
@@ -92,6 +93,19 @@ class ConcurrentTransferTest {
 		assertThat(outcomes).extracting((outcome) -> ((Receipt) outcome).transactionId()).containsOnly(
 				((Receipt) outcomes.getFirst()).transactionId());
 		assertThat(this.wallet.balanceOf(ana)).isEqualTo("90.00");
+	}
+
+	@Test
+	void simultaneousReversalsTakeTheMoneyBackOnce() throws Exception {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID cashIn = UUID.fromString(read(this.wallet.cashIn(newKey(), ana, "10.00"), "$.transactionId"));
+		UUID agent = this.wallet.agentId();
+
+		List<Object> outcomes = runTogether(10, (i) -> this.ledger.reverseCashIn(agent, newKey(), cashIn));
+
+		assertThat(outcomes).filteredOn(Receipt.class::isInstance).hasSize(1);
+		assertThat(outcomes).filteredOn(AlreadyReversedException.class::isInstance).hasSize(9);
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("100.00");
 	}
 
 	/** Runs all tasks at once and returns each result, or the exception it threw. */

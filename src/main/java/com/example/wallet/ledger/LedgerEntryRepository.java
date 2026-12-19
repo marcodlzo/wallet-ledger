@@ -37,10 +37,15 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 			""")
 	List<StatementLine> findOldestFirst(UUID accountId, Instant start, Instant end);
 
+	@Query("select e.accountId from LedgerEntry e where e.transaction.id = :transactionId and e.amount > 0")
+	UUID findReceivingAccount(UUID transactionId);
+
 	/** The entries of the customers, not those of the clearing account on the other side. */
 	@Query("""
-			select t.id as transactionId, t.amount as amount, t.createdAt as createdAt, u as customer
+			select t.id as transactionId, t.amount as amount, t.createdAt as createdAt, u as customer,
+			       reversal.id as reversalId
 			from LedgerEntry e join e.transaction t join Account a on a.id = e.accountId join User u on u.id = a.ownerId
+			left join LedgerTransaction reversal on reversal.reverses = t.id
 			where t.requestedBy = :agentId and t.type = CASH_IN
 			order by t.createdAt desc, t.id
 			""")
@@ -55,6 +60,8 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 		Instant getCreatedAt();
 
 		User getCustomer();
+
+		UUID getReversalId();
 
 	}
 

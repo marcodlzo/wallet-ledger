@@ -2,9 +2,12 @@ package com.example.wallet;
 
 import com.example.wallet.account.AccountNotFoundException;
 import com.example.wallet.account.RecipientNotFoundException;
+import com.example.wallet.ledger.AlreadyReversedException;
+import com.example.wallet.ledger.CashInNotFoundException;
 import com.example.wallet.ledger.DailyLimitExceededException;
 import com.example.wallet.ledger.IdempotencyKeyReusedException;
 import com.example.wallet.ledger.InsufficientFundsException;
+import com.example.wallet.ledger.ReversalTooLateException;
 import com.example.wallet.ledger.SameAccountTransferException;
 import com.example.wallet.ratelimit.RateLimitedException;
 import com.example.wallet.user.InvalidLoginException;
@@ -30,6 +33,21 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(RecipientNotFoundException ex) {
 		return problem(HttpStatus.NOT_FOUND, "Recipient not found", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(CashInNotFoundException ex) {
+		return problem(HttpStatus.NOT_FOUND, "Cash-in not found", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(AlreadyReversedException ex) {
+		return problem(HttpStatus.CONFLICT, "Already reversed", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(ReversalTooLateException ex) {
+		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Too late to reverse", ex);
 	}
 
 	@ExceptionHandler

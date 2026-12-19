@@ -90,10 +90,30 @@ public final class WalletApi {
 
 	/** Cash-in performed by the agent, who is the only one allowed to do it. */
 	public MvcTestResult cashIn(String idempotencyKey, UUID accountId, String amount) {
+		return cashInWithToken(agentToken(), idempotencyKey, accountId, amount);
+	}
+
+	private String agentToken() {
 		if (this.agentToken == null) {
 			this.agentToken = read(login(AGENT_MOBILE_NUMBER, AGENT_PASSWORD), "$.accessToken");
 		}
-		return cashInWithToken(this.agentToken, idempotencyKey, accountId, amount);
+		return this.agentToken;
+	}
+
+	public MvcTestResult reverseCashIn(String idempotencyKey, UUID transactionId) {
+		return reverseCashInWithToken(agentToken(), idempotencyKey, transactionId);
+	}
+
+	public MvcTestResult reverseCashInWithToken(String token, String idempotencyKey, UUID transactionId) {
+		return postJson("/api/cash-ins/" + transactionId + "/reversal", token, idempotencyKey, "{}");
+	}
+
+	public UUID agentId() {
+		return UUID.fromString(read(getAsAgent("/api/me"), "$.id"));
+	}
+
+	public MvcTestResult getAsAgent(String path) {
+		return getWithToken(agentToken(), path);
 	}
 
 	public MvcTestResult cashInWithToken(String token, String idempotencyKey, UUID accountId, String amount) {

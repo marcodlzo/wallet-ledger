@@ -14,17 +14,21 @@ interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, U
 
 	/**
 	 * Claims the idempotency key for this user. If another request holds it, PostgreSQL waits
-	 * for it to finish: 0 rows if it committed, 1 row if it rolled back.
+	 * for it to finish: 0 rows if it committed, 1 row if it rolled back. Also returns 0 rows
+	 * if the transaction to reverse was already reversed.
 	 */
 	@Modifying
 	@Query(nativeQuery = true, value = """
 			INSERT INTO ledger_transactions (id, type, amount, requested_by, idempotency_key,
-			                                 request_fingerprint, note, created_at)
-			VALUES (:id, :type, :amount, :requestedBy, :idempotencyKey, :fingerprint, :note, :createdAt)
-			ON CONFLICT (requested_by, idempotency_key) DO NOTHING
+			                                 request_fingerprint, note, reverses, created_at)
+			VALUES (:id, :type, :amount, :requestedBy, :idempotencyKey, :fingerprint, :note,
+			        cast(:reverses AS uuid), :createdAt)
+			ON CONFLICT DO NOTHING
 			""")
 	int insertIfKeyIsNew(UUID id, String type, long amount, UUID requestedBy, String idempotencyKey,
-			String fingerprint, String note, Instant createdAt);
+			String fingerprint, String note, String reverses, Instant createdAt);
+
+	Optional<LedgerTransaction> findByIdAndRequestedByAndType(UUID id, UUID requestedBy, TransactionType type);
 
 	/**
 	 * Not a plain FOR UPDATE: the insert above already shares a lock on this row through its

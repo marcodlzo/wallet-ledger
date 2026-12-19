@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -53,16 +54,23 @@ class CashInController {
 		return this.ledger.cashIn(agentId, idempotencyKey, request.accountId(), Money.ofPesos(request.amount()));
 	}
 
+	@PostMapping("/{id}/reversal")
+	@ResponseStatus(HttpStatus.CREATED)
+	Receipt reverse(@CurrentUserId UUID agentId, @PathVariable UUID id,
+			@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey) {
+		return this.ledger.reverseCashIn(agentId, idempotencyKey, id);
+	}
+
 	record CashInRequest(@NotNull UUID accountId,
 			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount) {
 	}
 
 	/** @param customer masked name */
-	record CashInResponse(UUID transactionId, String customer, Money amount, Instant createdAt) {
+	record CashInResponse(UUID transactionId, String customer, Money amount, Instant createdAt, boolean reversed) {
 
 		static CashInResponse from(CashIn cashIn) {
 			return new CashInResponse(cashIn.getTransactionId(), cashIn.getCustomer().maskedName(),
-					new Money(cashIn.getAmount()), cashIn.getCreatedAt());
+					new Money(cashIn.getAmount()), cashIn.getCreatedAt(), cashIn.getReversalId() != null);
 		}
 
 	}
