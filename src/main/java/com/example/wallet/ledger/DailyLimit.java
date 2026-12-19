@@ -1,7 +1,6 @@
 package com.example.wallet.ledger;
 
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.UUID;
 
 import com.example.wallet.money.Money;
@@ -15,8 +14,6 @@ import org.springframework.stereotype.Component;
 @Component
 @EnableConfigurationProperties(LimitProperties.class)
 class DailyLimit {
-
-	private static final ZoneId MANILA = ZoneId.of("Asia/Manila");
 
 	private final LedgerTransactionRepository transactions;
 
@@ -44,7 +41,7 @@ class DailyLimit {
 	}
 
 	private Money leftOnDayOf(UUID userId, Instant now) {
-		Instant midnight = now.atZone(MANILA).toLocalDate().atStartOfDay(MANILA).toInstant();
+		Instant midnight = ManilaTime.startOf(ManilaTime.of(now).toLocalDate());
 		Money sent = new Money(this.transactions.sumOfTransfersSince(userId, midnight));
 		return this.daily.plus(sent.negated());
 	}
