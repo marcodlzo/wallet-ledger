@@ -13,6 +13,8 @@ import com.example.wallet.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class RateLimiterTest {
@@ -22,6 +24,9 @@ class RateLimiterTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	TransactionTemplate transaction;
 
 	String key = "test:" + UUID.randomUUID();
 
@@ -77,6 +82,12 @@ class RateLimiterTest {
 		});
 
 		assertThat(allowed).hasValue(2);
+	}
+
+	@Test
+	void refusesToRunInsideATransaction() {
+		assertThatExceptionOfType(IllegalTransactionStateException.class)
+			.isThrownBy(() -> this.transaction.executeWithoutResult((status) -> attempt()));
 	}
 
 	private void attempt() {

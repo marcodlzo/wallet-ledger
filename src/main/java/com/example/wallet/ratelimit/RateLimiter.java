@@ -8,8 +8,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Allows a number of attempts in a fixed window. The window starts at the first attempt. */
+/**
+ * Allows a number of attempts in a fixed window. The window starts at the first attempt.
+ * <p>
+ * Must not be called inside a transaction. A rollback would erase the count, and a second
+ * connection for each request could use up the connection pool and block every request.
+ */
 @Component
+@Transactional(propagation = Propagation.NEVER)
 public class RateLimiter {
 
 	private final JdbcClient jdbc;
@@ -18,11 +24,7 @@ public class RateLimiter {
 		this.jdbc = jdbc;
 	}
 
-	/**
-	 * Counts the attempt before it happens, in one statement. Parallel attempts cannot slip
-	 * past the limit, and a rollback of the caller cannot erase the count.
-	 */
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	/** Counts in one statement, so parallel attempts cannot slip past the limit. */
 	public void attempt(String key, int limit, Duration window) {
 		Count count = this.jdbc.sql("""
 				INSERT INTO rate_limits AS r (key, attempts, window_ends_at)
@@ -39,7 +41,6 @@ public class RateLimiter {
 	}
 
 	/** Starts counting again from zero, for example after a successful login. */
-	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public void reset(String key) {
 		this.jdbc.sql("DELETE FROM rate_limits WHERE key = ?").param(key).update();
 	}

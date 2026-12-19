@@ -52,7 +52,6 @@ public class AccountService {
 	 * Payments to a mobile number go to the first account that person opened. The limit is far
 	 * above normal use, but stops someone from collecting the numbers that have a wallet.
 	 */
-	@Transactional(readOnly = true)
 	Recipient findRecipient(UUID requestedBy, String mobileNumber) {
 		this.limiter.attempt("lookup:" + requestedBy, LOOKUPS, LOOKUP_WINDOW);
 		return this.users.findByMobileNumber(mobileNumber)
