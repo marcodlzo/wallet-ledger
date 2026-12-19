@@ -119,6 +119,14 @@ public final class WalletApi {
 		return authorized(this.mvc.get().uri(path), token).exchange();
 	}
 
+	public MvcTestResult postWithToken(String token, String path, String json) {
+		return postJson(path, token, json);
+	}
+
+	public MvcTestResult deleteWithToken(String token, String path) {
+		return authorized(this.mvc.delete().uri(path), token).exchange();
+	}
+
 	public String balanceOf(UUID accountId) {
 		return read(getAs(this.accountOwners.get(accountId), "/api/accounts/" + accountId), "$.balance");
 	}

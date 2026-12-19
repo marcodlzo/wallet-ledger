@@ -1,0 +1,43 @@
+package com.example.wallet.user;
+
+import static com.example.wallet.WalletApi.PASSWORD;
+import static com.example.wallet.WalletApi.newMobileNumber;
+import static com.example.wallet.WalletApi.read;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.wallet.IntegrationTest;
+import com.example.wallet.WalletApi;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+
+@IntegrationTest
+class SessionApiTest {
+
+	@Autowired
+	WalletApi wallet;
+
+	String mobileNumber = newMobileNumber();
+
+	@BeforeEach
+	void register() {
+		this.wallet.register(this.mobileNumber, "Dina Santos", PASSWORD);
+	}
+
+	@Test
+	void aTokenStopsWorkingAfterLogout() {
+		String phone = logIn();
+		String laptop = logIn();
+
+		assertThat(this.wallet.postWithToken(phone, "/api/logout", "")).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.getWithToken(phone, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(this.wallet.getWithToken(laptop, "/api/me")).hasStatusOk();
+	}
+
+	private String logIn() {
+		return read(this.wallet.login(this.mobileNumber, PASSWORD), "$.accessToken");
+	}
+
+}
