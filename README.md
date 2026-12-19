@@ -20,6 +20,9 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Paying the wrong person | The payer sees a masked name, such as "Be••• S.", before confirming. | `RecipientApiTest`, `WebAppTest` |
 | Spending or viewing another user's money | Every request is checked against the owner of the account. | `LedgerApiTest`, `AccountApiTest` |
 | Users creating money for themselves | Only an agent can cash in, and nobody can become an agent through the API. | `LedgerApiTest` |
+| Guessed passwords | After 5 wrong passwords, a mobile number is locked for 15 minutes. | `SessionApiTest`, `WebAppTest` |
+| A stolen login | A user can send at most 50,000 pesos a day, over all their accounts. | `DailyLimitTest`, `ConcurrentTransferTest` |
+| A lost phone | The user can log out any device, or all others by changing the password. The token stops working at once. | `SessionApiTest`, `WebAppTest` |
 | Forged or expired tokens | Tokens are signed, and expire after 30 minutes. | `AccessTokenTest` |
 | Injected scripts that steal a token | Names are shown as text, and the browser only runs scripts from this app. | `WebAppTest`, `WebPageTest` |
 | Money appearing or disappearing | The entries of each transaction must sum to zero. PostgreSQL checks this at commit. | `LedgerIntegrityTest` |
@@ -35,6 +38,8 @@ This is what a customer sees when the reply to a payment is lost:
 - `accounts` holds the owner and current balance of each account.
 - `ledger_transactions` holds one row per cash-in or transfer, with its idempotency key.
 - `ledger_entries` holds the two sides of each transaction. A transfer of 100.00 is one entry of -100.00 and one of +100.00.
+- `sessions` holds one row per login. A token only works while its row exists.
+- `rate_limits` counts recent login attempts and recipient lookups.
 
 The balance on `accounts` is a stored copy, so reading it does not add up the whole history. A test checks that the copy always equals the sum of the entries.
 
@@ -94,14 +99,19 @@ $env:MAVEN_OPTS = '-Djavax.net.ssl.trustStoreType=Windows-ROOT'
 | --- | --- | --- | --- |
 | POST | `/api/users` | Anyone | Register with a Philippine mobile number |
 | POST | `/api/login` | Anyone | Get an access token |
+| POST | `/api/logout` | User | End this login |
 | GET | `/api/me` | User | Show your profile |
+| POST | `/api/me/password` | User | Change your password, and log out all other devices |
+| GET | `/api/sessions` | User | List the devices where you are logged in |
+| DELETE | `/api/sessions/{id}` | User | Log out one device |
 | POST | `/api/accounts` | User | Open an account |
 | GET | `/api/accounts` | User | List your accounts |
 | GET | `/api/accounts/{id}` | Owner | Show one account |
 | GET | `/api/accounts/{id}/entries?page=0&size=20` | Owner | List entries, newest first |
 | POST | `/api/recipient-lookups` | User | Find the account and masked name for a mobile number |
 | POST | `/api/cash-ins` | Agent | Add money to any customer account |
-| POST | `/api/transfers` | Owner | Send money to another account |
+| POST | `/api/transfers` | Owner | Send money to another account, with an optional `note` |
+| GET | `/api/transfer-limit` | User | Show how much you can still send today |
 
 Send the token as `Authorization: Bearer <token>`. Cash-ins and transfers also require an `Idempotency-Key` header. Use a new key for each payment, and the same key when you retry it.
 
@@ -122,7 +132,8 @@ Business errors use the RFC 9457 problem format:
 | 403 | A cash-in by someone who is not an agent |
 | 404 | The account does not exist or belongs to someone else, or no account uses the mobile number |
 | 409 | The mobile number is already registered |
-| 422 | Insufficient funds, or a key that was already used for a different request |
+| 422 | Insufficient funds, the daily limit, a wrong current password, or a key that was already used for a different request |
+| 429 | Too many login attempts or recipient lookups. `Retry-After` says how many seconds to wait. |
 
 ## Design choices
 
@@ -131,13 +142,15 @@ Business errors use the RFC 9457 problem format:
 - **Rules live in PostgreSQL as well as Java.** A bug in the application, or a manual SQL fix, still cannot unbalance the ledger.
 - **Other users' accounts look missing, not forbidden.** A 403 would confirm that the account exists.
 - **Mobile numbers stay out of URLs.** URLs end up in server and proxy logs, so the recipient lookup is a POST.
+- **Every request checks that the login still exists.** That costs one query per request. Without it, a stolen token would keep working until it expires.
+- **Rate limits are counted in PostgreSQL.** They hold when several servers run, and they survive a restart.
+- **The daily limit is per user, not per account.** A limit per account could be avoided by opening a second account. A lock on the user makes their transfers queue, so two at once cannot both use the last of the limit.
 - **The web page keeps its token in `sessionStorage`.** It is sent in a header, so there is no cookie for another site to abuse (CSRF). The risk is an injected script, which the Content Security Policy blocks.
 - **The browser never calculates money with floating point.** Amounts arrive as strings and are handled as whole centavos in a `BigInt`.
 
 ## Known limits
 
-- Login attempts are not rate limited. Logging out only deletes the token from the browser: it stays valid until it expires.
-- Recipient lookups are not rate limited either, so a logged-in user could test which mobile numbers have a wallet.
+- Anyone can lock a mobile number out of logging in for 15 minutes, by entering wrong passwords for it.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
 - Every cash-in locks the same clearing account, so cash-ins run one at a time. At high volume, that account would be split into several.
 - The web page uses only the first account of each user, although the API allows more.
