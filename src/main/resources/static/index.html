@@ -219,10 +219,24 @@
   <template id="entry-row">
     <tr role="row">
       <td role="cell" class="entry-date"><time><span data-text="day"></span> <span data-text="time"></span></time></td>
-      <td role="cell" class="entry-details"><span data-text="details"></span> <span class="entry-note" data-text="note"></span></td>
+      <td role="cell" class="entry-details"><button type="button" class="entry-link" data-action="open" data-text="details"></button> <span class="entry-note" data-text="note"></span></td>
       <td role="cell" class="entry-amount number" data-text="amount"></td>
       <td role="cell" class="entry-balance number" data-text="balance"></td>
     </tr>
+  </template>
+
+  <template id="entry-view">
+    <div class="slip">
+      <h2 tabindex="-1" data-text="title"></h2>
+      <dl>
+        <div><dt>Amount</dt><dd class="slip-amount" data-text="amount"></dd></div>
+        <div data-field="note"><dt>Note</dt><dd data-text="note"></dd></div>
+        <div><dt>Date</dt><dd data-text="date"></dd></div>
+        <div><dt>Balance after</dt><dd data-text="balance"></dd></div>
+        <div><dt>Reference</dt><dd class="figures" data-text="reference"></dd></div>
+      </dl>
+      <button type="button" class="primary" data-action="close">Close</button>
+    </div>
   </template>
 
   <template id="cash-in-row">

@@ -567,6 +567,16 @@ td + td {
   color: var(--ink-soft);
 }
 
+.entry-link {
+  padding: 0;
+  text-align: left;
+}
+
+.entry-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 /* On its own line, so the name stays level with the date and the amount. */
 .entry-details .link {
   display: block;

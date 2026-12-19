@@ -2,6 +2,7 @@ import {
   NoReplyError, getAccount, getEntries, getOrOpenAccount, getTransferLimit, transfer,
 } from './api.js';
 import { onAction, render, show, showNotice, whileBusy } from './dom.js';
+import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
 import { startStatement } from './statement.js';
@@ -21,6 +22,8 @@ export async function showWallet(app, profile, navigation) {
   // Transaction ids of the rows on the page: always the newest entries, without gaps.
   let shown = new Set();
 
+  const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, { onClose: clearDesk }));
+
   async function refreshBalance() {
     account = await getAccount(account.id);
     const amount = view.querySelector('.balance-amount');
@@ -36,7 +39,7 @@ export async function showWallet(app, profile, navigation) {
       rows.replaceChildren();
       older.hidden = !hasNext;
     }
-    const newRows = items.filter((entry) => !shown.has(entry.transactionId)).map(toRow);
+    const newRows = items.filter((entry) => !shown.has(entry.transactionId)).map(entryRow);
     newRows.forEach((row) => row.classList.toggle('is-new', !isFirstLoad));
     rows.prepend(...newRows);
     items.forEach((entry) => shown.add(entry.transactionId));
@@ -46,7 +49,7 @@ export async function showWallet(app, profile, navigation) {
   async function loadOlderEntries() {
     const { items, hasNext } = await getEntries(account.id, Math.floor(shown.size / PAGE_SIZE), PAGE_SIZE);
     // Entries that arrived since the last load shift the pages, so skip the overlap.
-    rows.append(...items.filter((entry) => !shown.has(entry.transactionId)).map(toRow));
+    rows.append(...items.filter((entry) => !shown.has(entry.transactionId)).map(entryRow));
     items.forEach((entry) => shown.add(entry.transactionId));
     older.hidden = !hasNext;
   }
@@ -128,7 +131,7 @@ function describeRemaining(amount) {
     : `You can send up to ${showPesos(amount)} more today.`;
 }
 
-function toRow(entry) {
+function toRow(entry, open) {
   const row = render('entry-row', {
     day: showDay(entry.createdAt),
     time: showTime(entry.createdAt),
@@ -138,16 +141,7 @@ function toRow(entry) {
     balance: showAmount(entry.balanceAfter),
   });
   row.querySelector('time').dateTime = entry.createdAt;
+  onAction(row, 'open', open);
   row.classList.toggle('is-money-in', !entry.amount.startsWith('-'));
   return row;
-}
-
-function describe(entry) {
-  if (entry.type === 'CASH_IN') {
-    return 'Cash in';
-  }
-  if (entry.type === 'REVERSAL') {
-    return 'Cash-in taken back';
-  }
-  return entry.amount.startsWith('-') ? `Sent to ${entry.counterparty}` : `From ${entry.counterparty}`;
 }

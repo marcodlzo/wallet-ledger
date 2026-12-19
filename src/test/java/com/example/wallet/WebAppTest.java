@@ -114,6 +114,40 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerCopiesTheirNumberToShareIt() {
+		this.context.grantPermissions(List.of("clipboard-read", "clipboard-write"));
+		this.wallet.openAccount("Number Sharer");
+		logInAs("Number Sharer");
+
+		button("Copy your mobile number").click();
+
+		assertThat(this.page.getByText("Copied", exact())).isVisible();
+		assertThat(this.page.evaluate("navigator.clipboard.readText()"))
+			.isEqualTo(local(this.wallet.mobileNumberOf("Number Sharer")).replace(" ", ""));
+	}
+
+	@Test
+	void showsTheDetailsOfAnEntry() {
+		UUID account = this.wallet.openAccountWith("Detail Reader", "100.00");
+		UUID friend = this.wallet.openAccount("Friend");
+		String reference = WalletApi.read(
+				this.wallet.transferWithNote(WalletApi.newKey(), account, friend, "12.50", "Merienda"),
+				"$.transactionId");
+		logInAs("Detail Reader");
+
+		button("Sent to Fr•••").click();
+
+		Locator details = this.page.locator(".desk");
+		assertThat(details.getByRole(AriaRole.HEADING)).hasText("Sent to Fr•••");
+		assertThat(details).containsText("₱12.50");
+		assertThat(details).containsText("Merienda");
+		assertThat(details).containsText("₱87.50");
+		assertThat(details).containsText(reference);
+		button("Close").click();
+		assertThat(button("Send money")).isVisible();
+	}
+
+	@Test
 	void theAgentCashesInAndTheCustomerPaysAFriend() {
 		this.wallet.openAccount("Web Ana");
 		this.wallet.openAccount("Web Ben");
