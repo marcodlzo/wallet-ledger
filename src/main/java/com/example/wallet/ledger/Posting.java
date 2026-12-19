@@ -17,7 +17,7 @@ record Posting(TransactionType type, UUID requestedBy, String idempotencyKey, UU
 		String note, UUID reverses) {
 
 	static Posting cashIn(UUID agentId, String idempotencyKey, UUID accountId, Money amount) {
-		return new Posting(TransactionType.CASH_IN, agentId, idempotencyKey, LedgerService.CASH_IN_ACCOUNT, accountId,
+		return new Posting(TransactionType.CASH_IN, agentId, idempotencyKey, LedgerService.CASH_ACCOUNT, accountId,
 				amount, null, null);
 	}
 
@@ -26,7 +26,7 @@ record Posting(TransactionType type, UUID requestedBy, String idempotencyKey, UU
 	}
 
 	static Posting reversal(UUID agentId, String idempotencyKey, UUID accountId, LedgerTransaction cashIn) {
-		return new Posting(TransactionType.REVERSAL, agentId, idempotencyKey, accountId, LedgerService.CASH_IN_ACCOUNT,
+		return new Posting(TransactionType.REVERSAL, agentId, idempotencyKey, accountId, LedgerService.CASH_ACCOUNT,
 				cashIn.getAmount(), null, cashIn.getId());
 	}
 

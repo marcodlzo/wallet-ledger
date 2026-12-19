@@ -18,8 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LedgerService {
 
-	/** Created by the first database migration. */
-	public static final UUID CASH_IN_ACCOUNT = UUID.fromString("00000000-0000-0000-0000-000000000001");
+	/** The other side of everything that happens at a counter. Created by the first database migration. */
+	public static final UUID CASH_ACCOUNT = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
 	private static final Duration REVERSAL_PERIOD = Duration.ofHours(24);
 

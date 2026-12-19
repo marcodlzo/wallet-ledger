@@ -160,7 +160,7 @@ class CashInApiTest {
 				.param("age", age)
 				.param("agent", WalletApi.AGENT_MOBILE_NUMBER)
 				.update();
-			insertEntry(id, LedgerService.CASH_IN_ACCOUNT, -1000);
+			insertEntry(id, LedgerService.CASH_ACCOUNT, -1000);
 			insertEntry(id, accountId, 1000);
 		});
 		return id;

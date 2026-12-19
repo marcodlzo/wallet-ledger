@@ -86,9 +86,9 @@ class LedgerApiTest {
 	void doesNotExposeInternalAccounts() {
 		UUID ana = this.wallet.openAccount("Ana");
 
-		assertThat(this.wallet.transferAs("Ana", newKey(), LedgerService.CASH_IN_ACCOUNT, ana, "10.00"))
+		assertThat(this.wallet.transferAs("Ana", newKey(), LedgerService.CASH_ACCOUNT, ana, "10.00"))
 			.hasStatus(HttpStatus.NOT_FOUND);
-		assertThat(this.wallet.getAs("Ana", "/api/accounts/" + LedgerService.CASH_IN_ACCOUNT))
+		assertThat(this.wallet.getAs("Ana", "/api/accounts/" + LedgerService.CASH_ACCOUNT))
 			.hasStatus(HttpStatus.NOT_FOUND);
 	}
 
