@@ -70,6 +70,14 @@ export async function showWallet(app, profile, navigation) {
     refresh();
   }
 
+  const copy = view.querySelector('[data-action="copy"]');
+  // Browsers only allow copying on https and localhost.
+  copy.hidden = !navigator.clipboard;
+  copy.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(showMobileNumber(profile.mobileNumber).replaceAll(' ', ''));
+    copy.textContent = 'Copied';
+    setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+  });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
   onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
