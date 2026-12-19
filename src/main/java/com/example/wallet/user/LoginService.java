@@ -1,0 +1,88 @@
+package com.example.wallet.user;
+
+import java.time.Duration;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.example.wallet.ratelimit.RateLimiter;
+import com.example.wallet.security.JwtProperties;
+import com.example.wallet.user.AccessTokens.AccessToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Checks passwords. Hashing is slow on purpose, so it happens outside database
+ * transactions, and does not keep a connection busy.
+ */
+@Service
+class LoginService {
+
+	private static final int PASSWORD_ATTEMPTS = 5;
+
+	private static final Duration PASSWORD_WINDOW = Duration.ofMinutes(15);
+
+	private final UserRepository users;
+
+	private final SessionRepository sessions;
+
+	private final PasswordEncoder passwordEncoder;
+
+	private final AccessTokens tokens;
+
+	private final RateLimiter limiter;
+
+	private final TransactionTemplate transaction;
+
+	private final Duration sessionLifetime;
+
+	private final String hashForUnknownUsers;
+
+	LoginService(UserRepository users, SessionRepository sessions, PasswordEncoder passwordEncoder,
+			AccessTokens tokens, RateLimiter limiter, TransactionTemplate transaction, JwtProperties properties) {
+		this.users = users;
+		this.sessions = sessions;
+		this.passwordEncoder = passwordEncoder;
+		this.tokens = tokens;
+		this.limiter = limiter;
+		this.transaction = transaction;
+		this.sessionLifetime = properties.lifetime();
+		this.hashForUnknownUsers = passwordEncoder.encode(UUID.randomUUID().toString());
+	}
+
+	/**
+	 * The limit counts unknown numbers too, so it does not reveal which numbers exist. Someone
+	 * can lock a number for 15 minutes on purpose, but its open sessions keep working.
+	 */
+	AccessToken login(String mobileNumber, String password, String device) {
+		String attemptKey = "login:" + mobileNumber;
+		this.limiter.attempt(attemptKey, PASSWORD_ATTEMPTS, PASSWORD_WINDOW);
+		Optional<User> user = this.users.findByMobileNumber(mobileNumber);
+		// Always check a hash, so response time does not reveal which numbers exist.
+		String hash = user.map(User::getPasswordHash).orElse(this.hashForUnknownUsers);
+		boolean passwordMatches = this.passwordEncoder.matches(password, hash);
+		if (user.isEmpty() || !passwordMatches) {
+			throw new InvalidLoginException();
+		}
+		this.limiter.reset(attemptKey);
+		Session session = this.sessions.save(new Session(user.get().getId(), device, this.sessionLifetime));
+		return this.tokens.issueTo(user.get(), session);
+	}
+
+	/** Also logs out every other device, in case the old password was stolen. */
+	void changePassword(UUID userId, UUID sessionId, String currentPassword, String newPassword) {
+		String attemptKey = "password:" + userId;
+		this.limiter.attempt(attemptKey, PASSWORD_ATTEMPTS, PASSWORD_WINDOW);
+		User user = this.users.findById(userId).orElseThrow();
+		if (!this.passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+			throw new WrongPasswordException();
+		}
+		this.limiter.reset(attemptKey);
+		user.setPasswordHash(this.passwordEncoder.encode(newPassword));
+		this.transaction.executeWithoutResult((status) -> {
+			this.users.save(user);
+			this.sessions.deleteOthers(userId, sessionId);
+		});
+	}
+
+}

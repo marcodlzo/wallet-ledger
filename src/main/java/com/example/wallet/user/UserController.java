@@ -28,8 +28,11 @@ class UserController {
 
 	private final UserService users;
 
-	UserController(UserService users) {
+	private final LoginService logins;
+
+	UserController(UserService users, LoginService logins) {
 		this.users = users;
+		this.logins = logins;
 	}
 
 	@PostMapping("/users")
@@ -46,14 +49,14 @@ class UserController {
 	@PostMapping("/login")
 	AccessToken login(@Valid @RequestBody LoginRequest request,
 			@RequestHeader(name = HttpHeaders.USER_AGENT, defaultValue = "Unknown device") String device) {
-		return this.users.login(request.mobileNumber(), request.password(), device);
+		return this.logins.login(request.mobileNumber(), request.password(), device);
 	}
 
 	@PostMapping("/me/password")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void changePassword(@CurrentUserId UUID userId, @CurrentSessionId UUID sessionId,
 			@Valid @RequestBody ChangePasswordRequest request) {
-		this.users.changePassword(userId, sessionId, request.currentPassword(), request.newPassword());
+		this.logins.changePassword(userId, sessionId, request.currentPassword(), request.newPassword());
 	}
 
 	record ChangePasswordRequest(@NotNull @Size(max = 64) String currentPassword,
