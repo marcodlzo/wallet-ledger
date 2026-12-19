@@ -25,6 +25,9 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | A lost phone | The user can log out any device, or all others by changing the password. The token stops working at once. | `SessionApiTest`, `WebAppTest` |
 | Forged or expired tokens | Tokens are signed, and expire after 30 minutes. | `AccessTokenTest` |
 | Injected scripts that steal a token | Names are shown as text, and the browser only runs scripts from this app. | `WebAppTest`, `WebPageTest` |
+| A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text. | `CsvTest`, `StatementApiTest` |
+| A cash-in for the wrong amount or person | The agent can take it back for 24 hours, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
+| A balance changed by hand | Every night, all balances are compared with their entries. A mismatch is logged and counted. | `LedgerCheckTest` |
 | Money appearing or disappearing | The entries of each transaction must sum to zero. PostgreSQL checks this at commit. | `LedgerIntegrityTest` |
 | Edited history | Database triggers reject updates and deletes on the ledger tables. | `LedgerIntegrityTest` |
 
@@ -36,7 +39,7 @@ This is what a customer sees when the reply to a payment is lost:
 
 - `users` holds customers and cash-in agents. Passwords are stored as PBKDF2 hashes.
 - `accounts` holds the owner and current balance of each account.
-- `ledger_transactions` holds one row per cash-in or transfer, with its idempotency key.
+- `ledger_transactions` holds one row per cash-in, transfer or reversal, with its idempotency key.
 - `ledger_entries` holds the two sides of each transaction. A transfer of 100.00 is one entry of -100.00 and one of +100.00.
 - `sessions` holds one row per login. A token only works while its row exists.
 - `rate_limits` counts recent login attempts and recipient lookups.
@@ -114,12 +117,15 @@ $env:MAVEN_OPTS = '-Djavax.net.ssl.trustStoreType=Windows-ROOT'
 | GET | `/api/accounts` | User | List your accounts |
 | GET | `/api/accounts/{id}` | Owner | Show one account |
 | GET | `/api/accounts/{id}/entries?page=0&size=20` | Owner | List entries, newest first |
+| GET | `/api/accounts/{id}/statement?month=2026-12` | Owner | Download the entries of a month as CSV |
 | POST | `/api/recipient-lookups` | User | Find the account and masked name for a mobile number |
 | POST | `/api/cash-ins` | Agent | Add money to any customer account |
+| GET | `/api/cash-ins` | Agent | List your latest cash-ins |
+| POST | `/api/cash-ins/{id}/reversal` | Agent | Take back a cash-in that was wrong |
 | POST | `/api/transfers` | Owner | Send money to another account, with an optional `note` |
 | GET | `/api/transfer-limit` | User | Show how much you can still send today |
 
-Send the token as `Authorization: Bearer <token>`. Cash-ins and transfers also require an `Idempotency-Key` header. Use a new key for each payment, and the same key when you retry it.
+Send the token as `Authorization: Bearer <token>`. Cash-ins, reversals and transfers also require an `Idempotency-Key` header. Use a new key for each payment, and the same key when you retry it.
 
 ```bash
 curl -X POST localhost:8080/api/transfers \
@@ -135,16 +141,17 @@ Business errors use the RFC 9457 problem format:
 | --- | --- |
 | 400 | Invalid input, a missing idempotency key, or a transfer to the same account |
 | 401 | Missing, invalid or expired token, or a failed login |
-| 403 | A cash-in by someone who is not an agent |
-| 404 | The account does not exist or belongs to someone else, or no account uses the mobile number |
-| 409 | The mobile number is already registered |
-| 422 | Insufficient funds, the daily limit, a wrong current password, or a key that was already used for a different request |
+| 403 | Something only agents can do |
+| 404 | The account or cash-in does not exist or belongs to someone else, or no account uses the mobile number |
+| 409 | The mobile number is already registered, or the cash-in was already reversed |
+| 422 | Insufficient funds, the daily limit, a reversal after 24 hours, a wrong current password, or a key that was already used for a different request |
 | 429 | Too many login attempts or recipient lookups. `Retry-After` says how many seconds to wait. |
 
 ## Design choices
 
 - **Row locks, not optimistic locking.** When many payments hit one account, optimistic locking makes most of them fail and retry. Row locks make them queue.
 - **Failed transfers release their key.** The key is rolled back with the transfer. A user can top up and retry the same payment.
+- **Mistakes are corrected, never deleted.** A reversal is a new transaction that points to the wrong one. A unique constraint on that link makes a second reversal impossible.
 - **Rules live in PostgreSQL as well as Java.** A bug in the application, or a manual SQL fix, still cannot unbalance the ledger.
 - **Other users' accounts look missing, not forbidden.** A 403 would confirm that the account exists.
 - **Mobile numbers stay out of URLs.** URLs end up in server and proxy logs, so the recipient lookup is a POST.
