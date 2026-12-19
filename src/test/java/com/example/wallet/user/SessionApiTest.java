@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @IntegrationTest
 class SessionApiTest {
@@ -34,6 +35,17 @@ class SessionApiTest {
 
 		assertThat(this.wallet.getWithToken(phone, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(this.wallet.getWithToken(laptop, "/api/me")).hasStatusOk();
+	}
+
+	@Test
+	void listsOpenSessionsNewestFirst() {
+		logIn();
+		String laptop = logIn();
+
+		MvcTestResult sessions = this.wallet.getWithToken(laptop, "/api/sessions");
+
+		assertThat(sessions).hasStatusOk().bodyJson().extractingPath("$[*].current").asArray().containsExactly(true, false);
+		assertThat(read(sessions, "$[0].device")).isEqualTo("Unknown device");
 	}
 
 	private String logIn() {

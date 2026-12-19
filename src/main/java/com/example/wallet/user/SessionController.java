@@ -1,10 +1,13 @@
 package com.example.wallet.user;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.example.wallet.security.CurrentSessionId;
 import com.example.wallet.security.CurrentUserId;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -24,6 +27,18 @@ class SessionController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void logOut(@CurrentUserId UUID userId, @CurrentSessionId UUID sessionId) {
 		this.sessions.close(userId, sessionId);
+	}
+
+	@GetMapping("/sessions")
+	List<SessionResponse> list(@CurrentUserId UUID userId, @CurrentSessionId UUID currentSessionId) {
+		return this.sessions.listOpen(userId)
+			.stream()
+			.map((session) -> new SessionResponse(session.getId(), session.getDevice(), session.getCreatedAt(),
+					session.getId().equals(currentSessionId)))
+			.toList();
+	}
+
+	record SessionResponse(UUID id, String device, Instant createdAt, boolean current) {
 	}
 
 }
