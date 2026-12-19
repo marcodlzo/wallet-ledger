@@ -37,8 +37,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 class LedgerController {
 
-	private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
-
 	private final LedgerService ledger;
 
 	private final AccountService accounts;
@@ -55,18 +53,10 @@ class LedgerController {
 		this.dailyLimit = dailyLimit;
 	}
 
-	@PostMapping("/cash-ins")
-	@ResponseStatus(HttpStatus.CREATED)
-	Receipt cashIn(@CurrentUserId UUID agentId,
-			@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
-			@Valid @RequestBody CashInRequest request) {
-		return this.ledger.cashIn(agentId, idempotencyKey, request.accountId(), Money.ofPesos(request.amount()));
-	}
-
 	@PostMapping("/transfers")
 	@ResponseStatus(HttpStatus.CREATED)
 	Receipt transfer(@CurrentUserId UUID userId,
-			@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
+			@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
 			@Valid @RequestBody TransferRequest request) {
 		String note = (request.note() == null || request.note().isBlank()) ? null : request.note().strip();
 		return this.ledger.transfer(userId, idempotencyKey, request.fromAccountId(), request.toAccountId(),
@@ -89,10 +79,6 @@ class LedgerController {
 			.stream()
 			.collect(Collectors.toMap(Counterparty::getTransactionId, (other) -> other.getPerson().maskedName()));
 		return new EntryPage(slice.map((entry) -> EntryResponse.from(entry, names)).getContent(), slice.hasNext());
-	}
-
-	record CashInRequest(@NotNull UUID accountId,
-			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount) {
 	}
 
 	record TransferRequest(@NotNull UUID fromAccountId, @NotNull UUID toAccountId,
