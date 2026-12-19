@@ -13,6 +13,7 @@ import com.example.wallet.ratelimit.RateLimitedException;
 import com.example.wallet.user.InvalidLoginException;
 import com.example.wallet.user.MobileNumberTakenException;
 import com.example.wallet.user.WrongPasswordException;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -90,6 +91,17 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
 			.header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, ex.getRetryAfter().toSeconds())))
 			.body(problem(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts", ex));
+	}
+
+	/** Says nothing about the cause, because it could contain private details. The id leads to it in the log. */
+	@ExceptionHandler
+	ProblemDetail handle(Exception ex) {
+		this.logger.error("Request failed unexpectedly", ex);
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
+				"The server could not finish this request. Mention %s when you report it"
+					.formatted(MDC.get(RequestIdFilter.MDC_KEY)));
+		problem.setTitle("Unexpected error");
+		return problem;
 	}
 
 	private static ProblemDetail problem(HttpStatus status, String title, RuntimeException ex) {
