@@ -45,7 +45,7 @@ public class Account {
 	}
 
 	public boolean canPay(Money amount) {
-		return this.type == AccountType.SYSTEM || this.balance >= amount.centavos();
+		return this.balance >= amount.centavos();
 	}
 
 	/** Adds a signed change and returns the new balance. The caller must hold the row lock. */
