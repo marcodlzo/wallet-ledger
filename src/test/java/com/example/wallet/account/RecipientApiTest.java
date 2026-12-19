@@ -47,6 +47,16 @@ class RecipientApiTest {
 	}
 
 	@Test
+	void limitsHowManyNumbersOnePersonCanTry() {
+		for (int i = 0; i < 30; i++) {
+			assertThat(this.wallet.lookUpRecipientAs("Collector", newMobileNumber())).hasStatus(HttpStatus.NOT_FOUND);
+		}
+
+		assertThat(this.wallet.lookUpRecipientAs("Collector", newMobileNumber()))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
+	@Test
 	void requiresLogin() {
 		assertThat(this.wallet.lookUpRecipientWithToken(null, newMobileNumber())).hasStatus(HttpStatus.UNAUTHORIZED);
 	}

@@ -1,8 +1,10 @@
 package com.example.wallet.account;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.wallet.ratelimit.RateLimiter;
 import com.example.wallet.user.UserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,13 +12,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccountService {
 
+	private static final int LOOKUPS = 30;
+
+	private static final Duration LOOKUP_WINDOW = Duration.ofMinutes(10);
+
 	private final AccountRepository accounts;
 
 	private final UserService users;
 
-	AccountService(AccountRepository accounts, UserService users) {
+	private final RateLimiter limiter;
+
+	AccountService(AccountRepository accounts, UserService users, RateLimiter limiter) {
 		this.accounts = accounts;
 		this.users = users;
+		this.limiter = limiter;
 	}
 
 	@Transactional
@@ -39,9 +48,13 @@ public class AccountService {
 			.orElseThrow(() -> new AccountNotFoundException(accountId));
 	}
 
-	/** Payments to a mobile number go to the first account that person opened. */
+	/**
+	 * Payments to a mobile number go to the first account that person opened. The limit is far
+	 * above normal use, but stops someone from collecting the numbers that have a wallet.
+	 */
 	@Transactional(readOnly = true)
-	Recipient findRecipient(String mobileNumber) {
+	Recipient findRecipient(UUID requestedBy, String mobileNumber) {
+		this.limiter.attempt("lookup:" + requestedBy, LOOKUPS, LOOKUP_WINDOW);
 		return this.users.findByMobileNumber(mobileNumber)
 			.flatMap((user) -> this.accounts.findFirstByOwnerIdOrderByCreatedAt(user.getId())
 				.map((account) -> new Recipient(account.getId(), user.maskedName())))

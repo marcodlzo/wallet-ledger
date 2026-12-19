@@ -1,6 +1,9 @@
 package com.example.wallet.account;
 
+import java.util.UUID;
+
 import com.example.wallet.account.AccountService.Recipient;
+import com.example.wallet.security.CurrentUserId;
 import com.example.wallet.user.User;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -21,8 +24,8 @@ class RecipientController {
 
 	/** A POST, so the mobile number stays out of URLs, and out of the logs that record them. */
 	@PostMapping("/api/recipient-lookups")
-	Recipient lookUp(@Valid @RequestBody LookupRequest request) {
-		return this.accounts.findRecipient(request.mobileNumber());
+	Recipient lookUp(@CurrentUserId UUID userId, @Valid @RequestBody LookupRequest request) {
+		return this.accounts.findRecipient(userId, request.mobileNumber());
 	}
 
 	record LookupRequest(@NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber) {
