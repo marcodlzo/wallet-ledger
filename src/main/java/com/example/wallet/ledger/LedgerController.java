@@ -45,10 +45,14 @@ class LedgerController {
 
 	private final LedgerEntryRepository entries;
 
-	LedgerController(LedgerService ledger, AccountService accounts, LedgerEntryRepository entries) {
+	private final DailyLimit dailyLimit;
+
+	LedgerController(LedgerService ledger, AccountService accounts, LedgerEntryRepository entries,
+			DailyLimit dailyLimit) {
 		this.ledger = ledger;
 		this.accounts = accounts;
 		this.entries = entries;
+		this.dailyLimit = dailyLimit;
 	}
 
 	@PostMapping("/cash-ins")
@@ -67,6 +71,11 @@ class LedgerController {
 		String note = (request.note() == null || request.note().isBlank()) ? null : request.note().strip();
 		return this.ledger.transfer(userId, idempotencyKey, request.fromAccountId(), request.toAccountId(),
 				Money.ofPesos(request.amount()), note);
+	}
+
+	@GetMapping("/transfer-limit")
+	DailyLimit.Status transferLimit(@CurrentUserId UUID userId) {
+		return this.dailyLimit.statusOf(userId, Instant.now());
 	}
 
 	@GetMapping("/accounts/{id}/entries")

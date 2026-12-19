@@ -4,6 +4,8 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import com.example.wallet.IntegrationTest;
@@ -19,6 +21,9 @@ class DailyLimitTest {
 
 	@Autowired
 	WalletApi wallet;
+
+	@Autowired
+	DailyLimit dailyLimit;
 
 	@Test
 	void refusesATransferAboveTheDailyLimit() {
@@ -45,6 +50,49 @@ class DailyLimitTest {
 		assertThat(this.wallet.transfer(newKey(), second, friend, "10000.01"))
 			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
 		assertThat(this.wallet.transfer(newKey(), second, friend, "10000.00")).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void showsHowMuchTheUserCanStillSendToday() {
+		UUID sender = this.wallet.openAccountWith("Limit Reader", "1000.00");
+		UUID friend = this.wallet.openAccount("Limit Friend");
+		this.wallet.transfer(newKey(), sender, friend, "250.50");
+
+		MvcTestResult limit = this.wallet.getAs("Limit Reader", "/api/transfer-limit");
+
+		assertThat(limit).hasStatusOk();
+		assertThat(read(limit, "$.daily")).isEqualTo("50000.00");
+		assertThat(read(limit, "$.remaining")).isEqualTo("49749.50");
+	}
+
+	@Test
+	void onlySuccessfulTransfersCountAndEachCountsOnce() {
+		UUID sender = this.wallet.openAccountWith("Limit Retrier", "100.00");
+		UUID friend = this.wallet.openAccountWith("Limit Payer", "100.00");
+		String key = newKey();
+		this.wallet.transfer(key, sender, friend, "40.00");
+		this.wallet.transfer(key, sender, friend, "40.00");
+		this.wallet.transfer(newKey(), sender, friend, "5000.00");
+		this.wallet.transfer(newKey(), friend, sender, "10.00");
+
+		assertThat(read(this.wallet.getAs("Limit Retrier", "/api/transfer-limit"), "$.remaining"))
+			.isEqualTo("49960.00");
+	}
+
+	@Test
+	void aNewDayStartsAtMidnightInManila() {
+		UUID sender = this.wallet.openAccountWith("Limit Night Owl", "100.00");
+		MvcTestResult receipt = this.wallet.transfer(newKey(), sender, this.wallet.openAccount("Limit Friend"), "60.00");
+		UUID userId = this.wallet.userId("Limit Night Owl");
+		Instant midnight = Instant.parse(read(receipt, "$.createdAt"))
+			.atZone(ZoneId.of("Asia/Manila"))
+			.toLocalDate()
+			.plusDays(1)
+			.atStartOfDay(ZoneId.of("Asia/Manila"))
+			.toInstant();
+
+		assertThat(this.dailyLimit.statusOf(userId, midnight.minusSeconds(1)).remaining()).hasToString("49940.00");
+		assertThat(this.dailyLimit.statusOf(userId, midnight).remaining()).hasToString("50000.00");
 	}
 
 }

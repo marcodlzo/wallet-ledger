@@ -33,21 +33,29 @@ class DailyLimit {
 	 */
 	void check(UUID userId, Money amount, Instant now) {
 		this.transactions.lockSender(userId);
-		Money before = sentOnDayOf(userId, now).plus(amount.negated());
-		Money remaining = this.daily.plus(before.negated());
-		if (amount.centavos() > remaining.centavos()) {
-			throw new DailyLimitExceededException(this.daily, notNegative(remaining));
+		Money left = leftOnDayOf(userId, now);
+		if (left.centavos() < 0) {
+			throw new DailyLimitExceededException(this.daily, notNegative(left.plus(amount)));
 		}
 	}
 
-	private Money sentOnDayOf(UUID userId, Instant now) {
+	Status statusOf(UUID userId, Instant now) {
+		return new Status(this.daily, notNegative(leftOnDayOf(userId, now)));
+	}
+
+	private Money leftOnDayOf(UUID userId, Instant now) {
 		Instant midnight = now.atZone(MANILA).toLocalDate().atStartOfDay(MANILA).toInstant();
-		return new Money(this.transactions.sumOfTransfersSince(userId, midnight));
+		Money sent = new Money(this.transactions.sumOfTransfersSince(userId, midnight));
+		return this.daily.plus(sent.negated());
 	}
 
 	/** The limit may have been lowered after the user sent more than it. */
 	private static Money notNegative(Money amount) {
 		return new Money(Math.max(0, amount.centavos()));
+	}
+
+	/** @param remaining how much the user can still send today */
+	record Status(Money daily, Money remaining) {
 	}
 
 }
