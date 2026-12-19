@@ -1,5 +1,6 @@
 package com.example.wallet.ledger;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -22,6 +23,34 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 			where e.transaction.id in :transactionIds and e.accountId <> :accountId
 			""")
 	List<Counterparty> findCounterparties(UUID accountId, Collection<UUID> transactionIds);
+
+	/** Entries of one account from start until just before end. The person is null for a cash-in. */
+	@Query("""
+			select t.id as transactionId, t.createdAt as createdAt, t.note as note, e.amount as amount,
+			       e.balanceAfter as balanceAfter, u as person
+			from LedgerEntry e join e.transaction t
+			join LedgerEntry other on other.transaction = t and other.accountId <> e.accountId
+			join Account a on a.id = other.accountId left join User u on u.id = a.ownerId
+			where e.accountId = :accountId and t.createdAt >= :start and t.createdAt < :end
+			order by e.id
+			""")
+	List<StatementLine> findOldestFirst(UUID accountId, Instant start, Instant end);
+
+	interface StatementLine {
+
+		UUID getTransactionId();
+
+		Instant getCreatedAt();
+
+		String getNote();
+
+		long getAmount();
+
+		long getBalanceAfter();
+
+		User getPerson();
+
+	}
 
 	interface Counterparty {
 
