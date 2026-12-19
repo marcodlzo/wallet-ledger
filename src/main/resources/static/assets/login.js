@@ -1,5 +1,6 @@
-import { NoReplyError, logIn, register } from './api.js';
-import { onAction, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
+import { logIn, register } from './api.js';
+import { onAction, render, show, showFieldErrors, showNotice } from './dom.js';
+import { onSubmit } from './form.js';
 import { MOBILE_NUMBER_ERROR, parseMobileNumber } from './format.js';
 
 export function showLogin(app, onLoggedIn, notice) {
@@ -46,29 +47,4 @@ function showRegister(app, onLoggedIn) {
     },
   });
   show(app, view);
-}
-
-function onSubmit(view, { check, send, onRefused }) {
-  const form = view.querySelector('form');
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    whileBusy(form.querySelector('.primary'), async () => {
-      const values = Object.fromEntries(new FormData(form));
-      const errors = check(values);
-      showNotice(view, null);
-      showFieldErrors(form, errors);
-      if (Object.values(errors).some(Boolean)) {
-        return;
-      }
-      try {
-        await send(values);
-      } catch (error) {
-        if (error instanceof NoReplyError) {
-          showNotice(view, 'Can’t reach the server. Check your connection, then try again.');
-        } else {
-          onRefused(error);
-        }
-      }
-    });
-  });
 }
