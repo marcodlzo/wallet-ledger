@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.example.wallet.user.User;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -35,6 +36,27 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 			order by e.id
 			""")
 	List<StatementLine> findOldestFirst(UUID accountId, Instant start, Instant end);
+
+	/** The entries of the customers, not those of the clearing account on the other side. */
+	@Query("""
+			select t.id as transactionId, t.amount as amount, t.createdAt as createdAt, u as customer
+			from LedgerEntry e join e.transaction t join Account a on a.id = e.accountId join User u on u.id = a.ownerId
+			where t.requestedBy = :agentId and t.type = CASH_IN
+			order by t.createdAt desc, t.id
+			""")
+	List<CashIn> findLatestCashIns(UUID agentId, Limit limit);
+
+	interface CashIn {
+
+		UUID getTransactionId();
+
+		long getAmount();
+
+		Instant getCreatedAt();
+
+		User getCustomer();
+
+	}
 
 	interface StatementLine {
 
