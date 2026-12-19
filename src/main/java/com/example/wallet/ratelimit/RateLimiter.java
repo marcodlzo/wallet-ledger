@@ -3,7 +3,10 @@ package com.example.wallet.ratelimit;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @Transactional(propagation = Propagation.NEVER)
 public class RateLimiter {
+
+	private static final Log logger = LogFactory.getLog(RateLimiter.class);
 
 	private final JdbcClient jdbc;
 
@@ -43,6 +48,13 @@ public class RateLimiter {
 	/** Starts counting again from zero, for example after a successful login. */
 	public void reset(String key) {
 		this.jdbc.sql("DELETE FROM rate_limits WHERE key = ?").param(key).update();
+	}
+
+	/** A window that has ended no longer limits anything. This only stops the table from growing forever. */
+	@Scheduled(cron = "0 15 3 * * *", zone = "Asia/Manila")
+	void deleteEnded() {
+		int deleted = this.jdbc.sql("DELETE FROM rate_limits WHERE window_ends_at <= now()").update();
+		logger.info("Deleted " + deleted + " ended rate limits");
 	}
 
 	private record Count(int attempts, OffsetDateTime windowEndsAt, OffsetDateTime checkedAt) {

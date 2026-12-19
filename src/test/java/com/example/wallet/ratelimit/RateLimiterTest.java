@@ -85,6 +85,19 @@ class RateLimiterTest {
 	}
 
 	@Test
+	void deletesOnlyTheWindowsThatHaveEnded() {
+		attempt();
+		this.limiter.attempt(this.key + "-ended", 2, Duration.ZERO);
+
+		this.limiter.deleteEnded();
+
+		assertThat(this.jdbc.sql("SELECT key FROM rate_limits WHERE key LIKE ?")
+			.param(this.key + "%")
+			.query(String.class)
+			.list()).containsExactly(this.key);
+	}
+
+	@Test
 	void refusesToRunInsideATransaction() {
 		assertThatExceptionOfType(IllegalTransactionStateException.class)
 			.isThrownBy(() -> this.transaction.executeWithoutResult((status) -> attempt()));
