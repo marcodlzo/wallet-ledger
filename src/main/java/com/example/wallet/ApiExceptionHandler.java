@@ -1,0 +1,43 @@
+package com.example.wallet;
+
+import com.example.wallet.account.AccountNotFoundException;
+import com.example.wallet.ledger.IdempotencyKeyReusedException;
+import com.example.wallet.ledger.InsufficientFundsException;
+import com.example.wallet.ledger.SameAccountTransferException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/** Turns business errors into RFC 9457 problem responses. The base class handles bad input. */
+@RestControllerAdvice
+class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+	@ExceptionHandler
+	ProblemDetail handle(AccountNotFoundException ex) {
+		return problem(HttpStatus.NOT_FOUND, "Account not found", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(SameAccountTransferException ex) {
+		return problem(HttpStatus.BAD_REQUEST, "Same account", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(InsufficientFundsException ex) {
+		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Insufficient funds", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(IdempotencyKeyReusedException ex) {
+		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency key reused", ex);
+	}
+
+	private static ProblemDetail problem(HttpStatus status, String title, RuntimeException ex) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, ex.getMessage());
+		problem.setTitle(title);
+		return problem;
+	}
+
+}

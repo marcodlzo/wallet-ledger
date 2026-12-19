@@ -1,0 +1,94 @@
+package com.example.wallet.ledger;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.example.wallet.account.AccountService;
+import com.example.wallet.money.Money;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api")
+class LedgerController {
+
+	private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+
+	private final LedgerService ledger;
+
+	private final AccountService accounts;
+
+	private final LedgerEntryRepository entries;
+
+	LedgerController(LedgerService ledger, AccountService accounts, LedgerEntryRepository entries) {
+		this.ledger = ledger;
+		this.accounts = accounts;
+		this.entries = entries;
+	}
+
+	@PostMapping("/cash-ins")
+	@ResponseStatus(HttpStatus.CREATED)
+	Receipt cashIn(@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
+			@Valid @RequestBody CashInRequest request) {
+		return this.ledger.cashIn(idempotencyKey, request.accountId(), Money.ofPesos(request.amount()));
+	}
+
+	@PostMapping("/transfers")
+	@ResponseStatus(HttpStatus.CREATED)
+	Receipt transfer(@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
+			@Valid @RequestBody TransferRequest request) {
+		return this.ledger.transfer(idempotencyKey, request.fromAccountId(), request.toAccountId(),
+				Money.ofPesos(request.amount()));
+	}
+
+	@GetMapping("/accounts/{id}/entries")
+	EntryPage entries(@PathVariable UUID id, @RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+		this.accounts.getUserAccount(id);
+		Slice<LedgerEntry> slice = this.entries.findNewestFirst(id, PageRequest.of(page, size));
+		return new EntryPage(slice.map(EntryResponse::from).getContent(), slice.hasNext());
+	}
+
+	record CashInRequest(@NotNull UUID accountId,
+			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount) {
+	}
+
+	record TransferRequest(@NotNull UUID fromAccountId, @NotNull UUID toAccountId,
+			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount) {
+	}
+
+	record EntryPage(List<EntryResponse> items, boolean hasNext) {
+	}
+
+	record EntryResponse(UUID transactionId, TransactionType type, Money amount, Money balanceAfter,
+			Instant createdAt) {
+
+		static EntryResponse from(LedgerEntry entry) {
+			LedgerTransaction transaction = entry.getTransaction();
+			return new EntryResponse(transaction.getId(), transaction.getType(), entry.getAmount(),
+					entry.getBalanceAfter(), transaction.getCreatedAt());
+		}
+
+	}
+
+}

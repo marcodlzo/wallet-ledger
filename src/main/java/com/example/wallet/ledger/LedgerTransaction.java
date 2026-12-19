@@ -1,0 +1,57 @@
+package com.example.wallet.ledger;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import com.example.wallet.money.Money;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.Immutable;
+
+/** Written by {@link LedgerTransactionRepository#insertIfKeyIsNew}, then only read. */
+@Entity
+@Immutable
+@Table(name = "ledger_transactions")
+class LedgerTransaction {
+
+	@Id
+	private UUID id;
+
+	@Enumerated(EnumType.STRING)
+	private TransactionType type;
+
+	private long amount;
+
+	private String idempotencyKey;
+
+	private String requestFingerprint;
+
+	private Instant createdAt;
+
+	protected LedgerTransaction() {
+	}
+
+	boolean wasCreatedBy(String fingerprint) {
+		return this.requestFingerprint.equals(fingerprint);
+	}
+
+	Receipt toReceipt() {
+		return new Receipt(this.id, this.type, new Money(this.amount), this.createdAt);
+	}
+
+	UUID getId() {
+		return this.id;
+	}
+
+	TransactionType getType() {
+		return this.type;
+	}
+
+	Instant getCreatedAt() {
+		return this.createdAt;
+	}
+
+}
