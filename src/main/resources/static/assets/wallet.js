@@ -37,7 +37,11 @@ export async function showWallet(app, profile, navigation) {
   }
 
   async function refreshEntries() {
-    const { items, hasNext } = await getEntries(account.id, direction.value);
+    const asked = direction.value;
+    const { items, hasNext } = await getEntries(account.id, asked);
+    if (asked !== direction.value) {
+      return;
+    }
     const isFirstLoad = !view.isConnected;
     const newItems = items.filter((entry) => !shown.has(entry.transactionId));
     // Nothing in common: the filter changed, or more arrived than fits in one page. Start the list again.
@@ -57,7 +61,11 @@ export async function showWallet(app, profile, navigation) {
   }
 
   async function loadOlderEntries() {
-    const { items, hasNext } = await getEntries(account.id, direction.value, oldest);
+    const asked = direction.value;
+    const { items, hasNext } = await getEntries(account.id, asked, oldest);
+    if (asked !== direction.value) {
+      return;
+    }
     rows.append(...items.map(entryRow));
     remember(items);
     older.hidden = !hasNext;

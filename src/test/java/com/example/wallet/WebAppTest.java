@@ -480,6 +480,23 @@ class WebAppTest {
 	}
 
 	@Test
+	void aSlowAnswerForTheOldFilterIsIgnored() {
+		this.wallet.openAccountWith("Fast Clicker", "100.00");
+		logInAs("Fast Clicker");
+		assertThat(entries()).hasCount(1);
+		List<Route> held = new ArrayList<>();
+		this.page.route("**/entries?direction=IN", held::add);
+
+		this.page.getByLabel("Show").selectOption("Money in");
+		this.page.getByLabel("Show").selectOption("Money out");
+		assertThat(this.page.getByText("No entries of this kind")).isVisible();
+		this.page.waitForResponse("**/entries?direction=IN", () -> held.forEach(Route::resume));
+		this.page.waitForTimeout(200);
+
+		assertThat(entries()).hasCount(0);
+	}
+
+	@Test
 	void loadsOlderEntriesOnRequest() {
 		UUID account = this.wallet.openAccount("Regular");
 		for (int i = 0; i < 23; i++) {
