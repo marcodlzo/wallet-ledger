@@ -75,6 +75,15 @@ class UserApiTest {
 	}
 
 	@Test
+	void aUserCanReadTheirOwnProfile() {
+		MvcTestResult profile = this.wallet.getAs("Ana", "/api/me");
+
+		assertThat(profile).hasStatusOk().bodyJson().isStrictlyEqualTo("""
+				{"id": "%s", "mobileNumber": "%s", "fullName": "Ana", "role": "USER"}
+				""".formatted(this.wallet.userId("Ana"), this.wallet.mobileNumberOf("Ana")));
+	}
+
+	@Test
 	void storesOnlyAHashOfThePassword() {
 		String mobileNumber = newMobileNumber();
 		this.wallet.register(mobileNumber, "Dina Santos", PASSWORD);

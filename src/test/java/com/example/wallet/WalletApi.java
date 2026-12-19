@@ -63,6 +63,18 @@ public final class WalletApi {
 		return person(person).token();
 	}
 
+	public String mobileNumberOf(String person) {
+		return person(person).mobileNumber();
+	}
+
+	public MvcTestResult lookUpRecipientAs(String person, String mobileNumber) {
+		return lookUpRecipientWithToken(tokenOf(person), mobileNumber);
+	}
+
+	public MvcTestResult lookUpRecipientWithToken(String token, String mobileNumber) {
+		return postJson("/api/recipient-lookups", token, "{\"mobileNumber\":\"%s\"}".formatted(mobileNumber));
+	}
+
 	public UUID openAccount(String owner) {
 		MvcTestResult result = authorized(this.mvc.post().uri("/api/accounts"), tokenOf(owner)).exchange();
 		UUID accountId = UUID.fromString(read(result, "$.id"));
@@ -128,7 +140,7 @@ public final class WalletApi {
 		return this.people.computeIfAbsent(name, (key) -> {
 			String mobileNumber = newMobileNumber();
 			UUID id = UUID.fromString(read(register(mobileNumber, name, PASSWORD), "$.id"));
-			return new Person(id, read(login(mobileNumber, PASSWORD), "$.accessToken"));
+			return new Person(id, mobileNumber, read(login(mobileNumber, PASSWORD), "$.accessToken"));
 		});
 	}
 
@@ -151,7 +163,7 @@ public final class WalletApi {
 		return (token != null) ? request.header("Authorization", "Bearer " + token) : request;
 	}
 
-	private record Person(UUID id, String token) {
+	private record Person(UUID id, String mobileNumber, String token) {
 	}
 
 }

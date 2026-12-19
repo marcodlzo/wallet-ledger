@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wallet Ledger</title>
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <noscript><p class="notice">This page needs JavaScript.</p></noscript>
+  <main id="app"></main>
+
+  <!-- Every screen is one of these templates. The scripts fill in [data-text] and attach events. -->
+
+  <template id="login-view">
+    <div class="book">
+      <section class="cover"><p class="cover-title">Wallet Ledger</p></section>
+      <section class="page">
+        <h1 tabindex="-1">Log in</h1>
+        <p class="notice" role="alert" hidden></p>
+        <form method="post" novalidate>
+          <div class="field">
+            <label for="mobileNumber">Mobile number</label>
+            <input id="mobileNumber" name="mobileNumber" type="tel" autocomplete="username" placeholder="0917 123 4567" aria-describedby="mobileNumber-error">
+            <p class="field-error" id="mobileNumber-error"></p>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="64" aria-describedby="password-error">
+            <p class="field-error" id="password-error"></p>
+          </div>
+          <button class="primary">Log in</button>
+        </form>
+        <p class="aside">New here? <button type="button" class="link" data-action="switch">Create an account</button></p>
+      </section>
+    </div>
+  </template>
+
+  <template id="register-view">
+    <div class="book">
+      <section class="cover"><p class="cover-title">Wallet Ledger</p></section>
+      <section class="page">
+        <h1 tabindex="-1">Create an account</h1>
+        <p class="notice" role="alert" hidden></p>
+        <form method="post" novalidate>
+          <div class="field">
+            <label for="fullName">Full name</label>
+            <input id="fullName" name="fullName" autocomplete="name" maxlength="100" aria-describedby="fullName-error">
+            <p class="field-error" id="fullName-error"></p>
+          </div>
+          <div class="field">
+            <label for="mobileNumber">Mobile number</label>
+            <input id="mobileNumber" name="mobileNumber" type="tel" autocomplete="username" placeholder="0917 123 4567" aria-describedby="mobileNumber-error">
+            <p class="field-error" id="mobileNumber-error"></p>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" maxlength="64" aria-describedby="password-hint password-error">
+            <p class="field-hint" id="password-hint">At least 12 characters. A few random words work well.</p>
+            <p class="field-error" id="password-error"></p>
+          </div>
+          <button class="primary">Create account</button>
+        </form>
+        <p class="aside">Already registered? <button type="button" class="link" data-action="switch">Log in instead</button></p>
+      </section>
+    </div>
+  </template>
+
+  <template id="offline-view">
+    <div class="book">
+      <section class="cover"><p class="cover-title">Wallet Ledger</p></section>
+      <section class="page">
+        <h1 tabindex="-1">Can’t reach the server</h1>
+        <p>Check your connection, then try again.</p>
+        <button type="button" class="primary" data-action="retry">Try again</button>
+        <p class="aside"><button type="button" class="link" data-action="logout">Log out</button></p>
+      </section>
+    </div>
+  </template>
+
+  <template id="wallet-view">
+    <div class="book">
+      <section class="page page-holder">
+        <header class="holder">
+          <div>
+            <h1 tabindex="-1" data-text="name"></h1>
+            <p class="figures" data-text="mobileNumber"></p>
+          </div>
+          <button type="button" class="link" data-action="logout">Log out</button>
+        </header>
+        <div class="balance">
+          <p class="balance-label">Balance</p>
+          <p class="balance-amount"></p>
+        </div>
+        <p class="notice" role="alert" hidden></p>
+        <div class="desk">
+          <button type="button" class="primary" data-action="send">Send money</button>
+          <p class="aside">To receive money, give people your mobile number.</p>
+        </div>
+      </section>
+      <section class="page page-entries">
+        <header class="entries-header">
+          <h2>Entries</h2>
+          <button type="button" class="link" data-action="refresh">Refresh</button>
+        </header>
+        <!-- Explicit roles, because small screens lay the rows out as a grid. -->
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Date</th>
+              <th role="columnheader" scope="col">Details</th>
+              <th role="columnheader" scope="col" class="number">Amount</th>
+              <th role="columnheader" scope="col" class="number">Balance</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup"></tbody>
+        </table>
+        <p class="empty" hidden><strong>No entries yet.</strong> To add money, go to a cash-in counter and give your mobile number.</p>
+        <button type="button" class="secondary" data-action="older" hidden>Show older entries</button>
+      </section>
+    </div>
+  </template>
+
+  <template id="counter-view">
+    <div class="book">
+      <section class="page page-holder">
+        <header class="holder">
+          <div>
+            <h1 tabindex="-1">Cash-in counter</h1>
+            <p class="figures" data-text="mobileNumber"></p>
+          </div>
+          <button type="button" class="link" data-action="logout">Log out</button>
+        </header>
+        <div class="desk"></div>
+      </section>
+      <section class="page page-entries">
+        <header class="entries-header"><h2>Posted on this page</h2></header>
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Date</th>
+              <th role="columnheader" scope="col">Customer</th>
+              <th role="columnheader" scope="col" class="number">Amount</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup"></tbody>
+        </table>
+        <p class="empty"><strong>No cash-ins yet.</strong> This list starts again when you reload or log out.</p>
+      </section>
+    </div>
+  </template>
+
+  <template id="entry-row">
+    <tr role="row">
+      <td role="cell" class="entry-date"><time><span data-text="day"></span> <span data-text="time"></span></time></td>
+      <td role="cell" class="entry-details" data-text="details"></td>
+      <td role="cell" class="entry-amount number" data-text="amount"></td>
+      <td role="cell" class="entry-balance number" data-text="balance"></td>
+    </tr>
+  </template>
+
+  <template id="payment-details">
+    <form class="slip" method="post" novalidate>
+      <h2 tabindex="-1" data-text="title"></h2>
+      <p class="notice" role="alert" hidden></p>
+      <div class="field">
+        <label for="mobileNumber">Mobile number</label>
+        <input id="mobileNumber" name="mobileNumber" type="tel" autocomplete="off" placeholder="0917 123 4567" aria-describedby="mobileNumber-error">
+        <p class="field-error" id="mobileNumber-error"></p>
+      </div>
+      <div class="field">
+        <label for="amount">Amount</label>
+        <div class="peso"><input id="amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="amount-error"></div>
+        <p class="field-error" id="amount-error"></p>
+      </div>
+      <div class="actions">
+        <button class="primary">Continue</button>
+        <button type="button" class="secondary" data-action="close">Cancel</button>
+      </div>
+    </form>
+  </template>
+
+  <template id="payment-review">
+    <div class="slip">
+      <h2 tabindex="-1">Check the details</h2>
+      <dl>
+        <div><dt>To</dt><dd><span data-text="name"></span> <span class="figures" data-text="mobileNumber"></span></dd></div>
+        <div><dt>Amount</dt><dd class="slip-amount" data-text="amount"></dd></div>
+      </dl>
+      <p class="aside">This can’t be undone. Make sure the name matches.</p>
+      <p class="notice" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="primary" data-action="confirm" data-text="confirm"></button>
+        <button type="button" class="secondary" data-action="back">Back</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="payment-receipt">
+    <div class="slip slip-receipt">
+      <h2 tabindex="-1" class="stamp">Posted</h2>
+      <dl>
+        <div><dt>To</dt><dd data-text="name"></dd></div>
+        <div><dt>Amount</dt><dd class="slip-amount" data-text="amount"></dd></div>
+        <div><dt>Date</dt><dd data-text="date"></dd></div>
+        <div><dt>Reference</dt><dd class="figures" data-text="reference"></dd></div>
+      </dl>
+      <button type="button" class="primary" data-action="close">Done</button>
+    </div>
+  </template>
+</body>
+</html>

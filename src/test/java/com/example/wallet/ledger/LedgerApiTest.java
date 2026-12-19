@@ -186,4 +186,26 @@ class LedgerApiTest {
 		assertThat(read(entries, "$.items[1].amount")).isEqualTo("100.00");
 	}
 
+	@Test
+	void entriesShowTheMaskedNameOfTheOtherPerson() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+		this.wallet.transfer(newKey(), ana, ben, "30.00");
+
+		MvcTestResult sent = this.wallet.getAs("Ana", "/api/accounts/" + ana + "/entries");
+		MvcTestResult received = this.wallet.getAs("Ben", "/api/accounts/" + ben + "/entries");
+
+		assertThat(read(sent, "$.items[0].counterparty")).isEqualTo("Be•••");
+		assertThat(read(received, "$.items[0].counterparty")).isEqualTo("An•••");
+	}
+
+	@Test
+	void aCashInHasNoCounterparty() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+
+		MvcTestResult entries = this.wallet.getAs("Ana", "/api/accounts/" + ana + "/entries");
+
+		assertThat(read(entries, "$.items[0].counterparty")).isNull();
+	}
+
 }

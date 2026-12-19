@@ -1,0 +1,41 @@
+import { NoReplyError, getProfile, isLoggedIn, logOut } from './api.js';
+import { showCounter } from './counter.js';
+import { onAction, render, show } from './dom.js';
+import { showLogin } from './login.js';
+import { showWallet } from './wallet.js';
+
+const app = document.getElementById('app');
+
+async function start() {
+  if (!isLoggedIn()) {
+    showLogin(app, start);
+    return;
+  }
+  try {
+    const profile = await getProfile();
+    const showHome = profile.role === 'AGENT' ? showCounter : showWallet;
+    await showHome(app, profile, leave);
+  } catch (error) {
+    if (error instanceof NoReplyError) {
+      showOffline();
+    } else if (error.status !== 401) {
+      throw error;
+    }
+  }
+}
+
+function showOffline() {
+  const view = render('offline-view');
+  onAction(view, 'retry', start);
+  onAction(view, 'logout', leave);
+  show(app, view);
+}
+
+function leave() {
+  logOut();
+  showLogin(app, start);
+}
+
+window.addEventListener('login-expired', () => showLogin(app, start, 'Your login has expired. Log in again.'));
+
+start();

@@ -33,19 +33,26 @@ class SecurityConfiguration {
 
 	private static final int KEY_BYTES = 32;
 
+	/** The page loads only its own files. An injected script could not run or send data away. */
+	private static final String CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; "
+			+ "font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+			+ "frame-ancestors 'none'";
+
 	@Bean
 	SecurityFilterChain api(HttpSecurity http) throws Exception {
 		return http
 			// Safe to disable: the API reads a bearer token, never a cookie.
 			.csrf((csrf) -> csrf.disable())
 			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.headers((headers) -> headers
+				.contentSecurityPolicy((policy) -> policy.policyDirectives(CONTENT_SECURITY_POLICY)))
 			.authorizeHttpRequests((requests) -> requests
 				// Lets error responses through, so a server error is not reported as 401.
 				.dispatcherTypeMatchers(DispatcherType.ERROR)
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/users", "/api/login")
 				.permitAll()
-				.requestMatchers(HttpMethod.GET, "/actuator/health")
+				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/actuator/health")
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/cash-ins")
 				.hasRole("AGENT")

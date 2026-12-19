@@ -16,6 +16,8 @@ import jakarta.persistence.Table;
 @Table(name = "users")
 public class User {
 
+	public static final String PH_MOBILE_NUMBER = "\\+639\\d{9}";
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
@@ -52,6 +54,21 @@ public class User {
 
 	public String getFullName() {
 		return this.fullName;
+	}
+
+	/** What other people see: enough to recognize someone you know, for example "An••• R.". */
+	public String maskedName() {
+		String[] words = this.fullName.strip().split("\\s+");
+		int firstLength = words[0].codePointCount(0, words[0].length());
+		String masked = firstCharacters(words[0], Math.clamp(firstLength - 1, 0, 2)) + "•••";
+		if (words.length == 1) {
+			return masked;
+		}
+		return masked + " " + firstCharacters(words[words.length - 1], 1) + ".";
+	}
+
+	private static String firstCharacters(String word, int count) {
+		return word.substring(0, word.offsetByCodePoints(0, count));
 	}
 
 	String getPasswordHash() {

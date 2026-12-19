@@ -1,0 +1,640 @@
+/*
+ * The page looks like an open bank passbook: a green cloth cover, the holder and the balance
+ * on the left page, and the printed ledger entries on the right page.
+ */
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+/* Only for the peso sign and letters that the file above does not have. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0;
+}
+
+@font-face {
+  font-family: "Martian Mono";
+  src: url("fonts/martian-mono-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+}
+
+:root {
+  --cloth: #17382e;
+  --cloth-edge: #0d241d;
+  --foil: #d9c78f;
+  --table-top: #cbd7cf;
+  --paper: #f5f9f4;
+  --paper-line: #cfdfd3;
+  --ink: #12231c;
+  --ink-soft: #4c6156;
+  --money-in: #0b6a43;
+  --stamp: #b52d1a;
+  --text: "Bricolage Grotesque", sans-serif;
+  --print: "Martian Mono", monospace;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--table-top);
+  color: var(--ink);
+  font: 400 1rem/1.5 var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* The book */
+
+#app {
+  display: grid;
+  min-height: 100dvh;
+}
+
+.book {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--cloth);
+}
+
+.page,
+.cover {
+  min-width: 0;
+  padding: 1.75rem 1.25rem 2.5rem;
+}
+
+.page {
+  background: var(--paper);
+}
+
+.cover {
+  position: relative;
+  overflow: hidden;
+  min-height: 9rem;
+}
+
+.cover::before,
+.balance::before {
+  content: "";
+  position: absolute;
+  aspect-ratio: 1;
+  pointer-events: none;
+  mask: url("rosette.svg") center / contain no-repeat;
+}
+
+.cover::before {
+  top: 50%;
+  right: -6rem;
+  width: 22rem;
+  translate: 0 -50%;
+  background: var(--foil);
+  opacity: 0.4;
+}
+
+.cover-title {
+  position: relative;
+  max-width: 5ch;
+  color: var(--foil);
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+@media (min-width: 860px) {
+  #app {
+    padding: 2.5rem;
+    place-items: center;
+  }
+
+  .book {
+    position: relative;
+    grid-template: auto / 5fr 6fr;
+    width: 100%;
+    max-width: 70rem;
+    min-height: min(44rem, calc(100dvh - 5rem));
+    padding: 0.6rem;
+    border-radius: 0.9rem;
+    box-shadow: 0 0 0 1px var(--cloth-edge), 0 2rem 3rem -1.5rem rgb(13 36 29 / 45%);
+  }
+
+  .page,
+  .cover {
+    padding: 2.5rem;
+  }
+
+  .page:first-child {
+    border-radius: 0.4rem 0 0 0.4rem;
+  }
+
+  .page:last-child {
+    border-radius: 0 0.4rem 0.4rem 0;
+  }
+
+  /* The fold between the two pages. */
+  .page:first-child {
+    background-image: linear-gradient(to left, rgb(18 35 28 / 14%), transparent 2.5rem);
+  }
+
+  .page:last-child {
+    background-image: linear-gradient(to right, rgb(18 35 28 / 18%), transparent 1.75rem);
+  }
+
+  .cover {
+    display: flex;
+    align-items: flex-end;
+  }
+
+  .cover::before {
+    top: 38%;
+    right: auto;
+    left: 50%;
+    width: 30rem;
+    translate: -50% -50%;
+  }
+
+  .cover-title {
+    font-size: 4rem;
+  }
+}
+
+/* Text */
+
+h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.figures {
+  color: var(--ink-soft);
+  font: 400 0.8rem/1.6 var(--print);
+  font-stretch: 80%;
+  overflow-wrap: anywhere;
+}
+
+.aside {
+  margin-top: 1.25rem;
+  color: var(--ink-soft);
+}
+
+.notice {
+  margin-top: 1.25rem;
+  padding: 0.75rem 0.9rem;
+  border-left: 4px solid var(--stamp);
+  background: #f9e9e3;
+}
+
+/* Forms */
+
+.field {
+  margin-top: 1.25rem;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+input {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #7d9387;
+  border-radius: 0.4rem;
+  background: #fff;
+  color: inherit;
+  font: 500 1.1rem/1.4 var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+input::placeholder {
+  color: #62756a;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--stamp);
+  box-shadow: inset 0 0 0 1px var(--stamp);
+}
+
+.field-hint,
+.field-error {
+  margin-top: 0.35rem;
+  font-size: 0.95rem;
+}
+
+.field-hint {
+  color: var(--ink-soft);
+}
+
+.field-error {
+  color: var(--stamp);
+  font-weight: 550;
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.peso {
+  position: relative;
+}
+
+.peso::before {
+  content: "₱";
+  position: absolute;
+  top: 50%;
+  left: 0.85rem;
+  translate: 0 -50%;
+  color: var(--ink-soft);
+  font-weight: 500;
+  font-size: 1.1rem;
+}
+
+.peso input {
+  padding-left: 2.1rem;
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.primary,
+.secondary {
+  min-height: 3rem;
+  padding: 0.7rem 1.4rem;
+  border-radius: 0.4rem;
+  font-weight: 650;
+  transition: background-color 120ms, transform 120ms;
+}
+
+.primary {
+  background: var(--cloth);
+  color: #fff;
+}
+
+.primary:hover {
+  background: #23513f;
+}
+
+.secondary {
+  box-shadow: inset 0 0 0 1px #7d9387;
+}
+
+.secondary:hover {
+  background: #e4eee6;
+}
+
+.primary:active,
+.secondary:active {
+  transform: translateY(1px);
+}
+
+button[aria-disabled="true"],
+button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+form > .primary,
+.page > .primary,
+.desk > .primary {
+  width: 100%;
+  margin-top: 1.5rem;
+}
+
+.link {
+  min-height: 1.75rem;
+  padding: 0;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.link:hover {
+  text-decoration-thickness: 2px;
+}
+
+:is(button, input):focus-visible {
+  outline: 3px solid #d38a00;
+  outline-offset: 2px;
+}
+
+/* Left page */
+
+.holder,
+.entries-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.holder > div {
+  min-width: 0;
+}
+
+.holder .link {
+  flex: none;
+}
+
+.balance {
+  position: relative;
+  container-type: inline-size;
+  margin-top: 1.5rem;
+  padding: 1.75rem 0;
+  border-block: 1px solid var(--paper-line);
+  overflow: hidden;
+}
+
+.balance::before {
+  top: 50%;
+  right: -5rem;
+  width: 17rem;
+  translate: 0 -50%;
+  background: var(--cloth);
+  opacity: 0.13;
+}
+
+.balance-label {
+  position: relative;
+  color: var(--ink-soft);
+}
+
+.balance-amount {
+  position: relative;
+  font-size: clamp(2.5rem, 13cqi, 4rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.balance-amount.is-long {
+  font-size: clamp(1.5rem, 9.5cqi, 3rem);
+}
+
+.slip {
+  margin-top: 1.5rem;
+}
+
+.slip dl {
+  margin-top: 1rem;
+}
+
+.slip dl > div {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--paper-line);
+}
+
+.slip dt {
+  color: var(--ink-soft);
+}
+
+.slip dd {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.slip-amount {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.actions .primary {
+  flex: 1 1 auto;
+}
+
+.slip-receipt .primary {
+  width: 100%;
+  margin-top: 1.5rem;
+}
+
+.stamp {
+  width: fit-content;
+  margin: 0.5rem 0 1.5rem 0.25rem;
+  padding: 0.35rem 1rem 0.4rem;
+  border: 3px double currentcolor;
+  border-radius: 0.3rem;
+  color: var(--stamp);
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  rotate: -5deg;
+  animation: stamp 260ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+
+/* Right page */
+
+table {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+}
+
+th {
+  padding: 0.4rem 0;
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+td {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--paper-line);
+  font: 400 0.78rem/1.5 var(--print);
+  font-stretch: 80%;
+  vertical-align: top;
+}
+
+th + th,
+td + td {
+  padding-left: 1rem;
+}
+
+.number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.entry-date {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.entry-date span {
+  display: block;
+}
+
+.entry-details {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.entry-amount {
+  font-weight: 650;
+}
+
+.is-money-in .entry-amount {
+  color: var(--money-in);
+}
+
+.entry-balance {
+  color: var(--ink-soft);
+}
+
+/* A new entry appears the way a passbook printer writes it: left to right, in steps. */
+.is-new {
+  animation: print 600ms steps(24, end) backwards;
+}
+
+@keyframes print {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.empty {
+  margin-top: 1.25rem;
+  color: var(--ink-soft);
+}
+
+.empty strong {
+  color: var(--ink);
+}
+
+.page-entries .secondary {
+  width: 100%;
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 859px) {
+  .page-entries {
+    border-top: 0.5rem solid var(--cloth);
+  }
+}
+
+/* Two lines for each entry: what and how much, then when and the balance after it. */
+@media (max-width: 559px) {
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  table,
+  tbody {
+    display: block;
+  }
+
+  tbody {
+    border-top: 2px solid var(--ink);
+  }
+
+  tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.15rem 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--paper-line);
+  }
+
+  td,
+  td + td {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .entry-details {
+    order: 1;
+  }
+
+  .entry-amount {
+    order: 2;
+  }
+
+  .entry-date {
+    order: 3;
+    font-size: 0.7rem;
+  }
+
+  .entry-balance {
+    order: 4;
+    font-size: 0.7rem;
+  }
+
+  .entry-date span {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,6 +1,7 @@
 package com.example.wallet;
 
 import com.example.wallet.account.AccountNotFoundException;
+import com.example.wallet.account.RecipientNotFoundException;
 import com.example.wallet.ledger.IdempotencyKeyReusedException;
 import com.example.wallet.ledger.InsufficientFundsException;
 import com.example.wallet.ledger.SameAccountTransferException;
@@ -19,6 +20,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(AccountNotFoundException ex) {
 		return problem(HttpStatus.NOT_FOUND, "Account not found", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(RecipientNotFoundException ex) {
+		return problem(HttpStatus.NOT_FOUND, "Recipient not found", ex);
 	}
 
 	@ExceptionHandler

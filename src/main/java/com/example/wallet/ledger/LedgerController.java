@@ -3,9 +3,12 @@ package com.example.wallet.ledger;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.example.wallet.account.AccountService;
+import com.example.wallet.ledger.LedgerEntryRepository.Counterparty;
 import com.example.wallet.money.Money;
 import com.example.wallet.security.CurrentUserId;
 import jakarta.validation.Valid;
@@ -70,7 +73,11 @@ class LedgerController {
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
 		this.accounts.getOwnedBy(userId, id);
 		Slice<LedgerEntry> slice = this.entries.findNewestFirst(id, PageRequest.of(page, size));
-		return new EntryPage(slice.map(EntryResponse::from).getContent(), slice.hasNext());
+		List<UUID> transactionIds = slice.map((entry) -> entry.getTransaction().getId()).getContent();
+		Map<UUID, String> names = this.entries.findCounterparties(id, transactionIds)
+			.stream()
+			.collect(Collectors.toMap(Counterparty::getTransactionId, (other) -> other.getPerson().maskedName()));
+		return new EntryPage(slice.map((entry) -> EntryResponse.from(entry, names)).getContent(), slice.hasNext());
 	}
 
 	record CashInRequest(@NotNull UUID accountId,
@@ -84,13 +91,14 @@ class LedgerController {
 	record EntryPage(List<EntryResponse> items, boolean hasNext) {
 	}
 
-	record EntryResponse(UUID transactionId, TransactionType type, Money amount, Money balanceAfter,
-			Instant createdAt) {
+	/** @param counterparty masked name of the other person, or null for a cash-in */
+	record EntryResponse(UUID transactionId, TransactionType type, String counterparty, Money amount,
+			Money balanceAfter, Instant createdAt) {
 
-		static EntryResponse from(LedgerEntry entry) {
+		static EntryResponse from(LedgerEntry entry, Map<UUID, String> names) {
 			LedgerTransaction transaction = entry.getTransaction();
-			return new EntryResponse(transaction.getId(), transaction.getType(), entry.getAmount(),
-					entry.getBalanceAfter(), transaction.getCreatedAt());
+			return new EntryResponse(transaction.getId(), transaction.getType(), names.get(transaction.getId()),
+					entry.getAmount(), entry.getBalanceAfter(), transaction.getCreatedAt());
 		}
 
 	}

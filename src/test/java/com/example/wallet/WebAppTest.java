@@ -1,0 +1,380 @@
+package com.example.wallet;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.Route;
+import com.microsoft.playwright.options.AriaRole;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+
+/**
+ * Uses the web page like a person would, in the Chrome that is installed on this computer.
+ * To use Edge instead, run with {@code -Dbrowser=msedge}.
+ */
+@Tag("browser")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = { "wallet.agent.mobile-number=" + WalletApi.AGENT_MOBILE_NUMBER,
+				"wallet.agent.password=" + WalletApi.AGENT_PASSWORD })
+@AutoConfigureMockMvc
+@Import({ TestcontainersConfiguration.class, WalletApi.class })
+class WebAppTest {
+
+	private static final String PAYMENTS = "**/api/transfers";
+
+	private static Playwright playwright;
+
+	private static Browser browser;
+
+	@LocalServerPort
+	int port;
+
+	/** Prepares data quickly, so each test clicks only through the part it is about. */
+	@Autowired
+	WalletApi wallet;
+
+	private final List<String> scriptErrors = new ArrayList<>();
+
+	private BrowserContext context;
+
+	private Page page;
+
+	@BeforeAll
+	static void startBrowser() {
+		playwright = Playwright
+			.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+		browser = playwright.chromium()
+			.launch(new BrowserType.LaunchOptions().setChannel(System.getProperty("browser", "chrome")));
+	}
+
+	@AfterAll
+	static void stopBrowser() {
+		playwright.close();
+	}
+
+	@BeforeEach
+	void openPage() {
+		this.context = browser.newContext(new Browser.NewContextOptions().setBaseURL("http://localhost:" + this.port));
+		this.page = this.context.newPage();
+		this.page.onPageError(this.scriptErrors::add);
+		this.page.onConsoleMessage((message) -> {
+			if (message.text().contains("Content Security Policy")) {
+				this.scriptErrors.add(message.text());
+			}
+		});
+		this.page.navigate("/");
+	}
+
+	@AfterEach
+	void closePage() {
+		this.context.close();
+		assertThat(this.scriptErrors).isEmpty();
+	}
+
+	@Test
+	void aNewCustomerRegistersAndGetsAnEmptyWallet() {
+		button("Create an account").click();
+		this.page.getByLabel("Full name").fill("Liza Ramos");
+		this.page.getByLabel("Mobile number").fill(local(WalletApi.newMobileNumber()));
+		password().fill(WalletApi.PASSWORD);
+		button("Create account").click();
+
+		assertThat(heading("Liza Ramos")).isVisible();
+		assertThat(balance()).hasText("₱0.00");
+		assertThat(this.page.getByText("No entries yet")).isVisible();
+	}
+
+	@Test
+	void theAgentCashesInAndTheCustomerPaysAFriend() {
+		this.wallet.openAccount("Web Ana");
+		this.wallet.openAccount("Web Ben");
+
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		assertThat(heading("Cash-in counter")).isVisible();
+		enterPayment("Web Ana", "1,500");
+		assertThat(this.page.getByText("We••• A.")).isVisible();
+		button("Cash in ₱1,500.00").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		button("Log out").click();
+
+		logInAs("Web Ana");
+		assertThat(balance()).hasText("₱1,500.00");
+		assertThat(entries().first()).containsText("Cash in");
+		button("Send money").click();
+		enterPayment("Web Ben", "120.75");
+		assertThat(this.page.getByText("We••• B.")).isVisible();
+		button("Send ₱120.75").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		button("Done").click();
+		assertThat(balance()).hasText("₱1,379.25");
+		assertThat(entries()).hasCount(2);
+		assertThat(entries().first()).containsText("Sent to We••• B.");
+		assertThat(entries().first()).containsText("−120.75");
+		assertThat(entries().first()).containsText("1,379.25");
+		button("Log out").click();
+
+		logInAs("Web Ben");
+		assertThat(balance()).hasText("₱120.75");
+		assertThat(entries().first()).containsText("From We••• A.");
+		assertThat(entries().first()).containsText("+120.75");
+	}
+
+	@Test
+	void aPaymentWithALostReplyCanBeRetriedWithoutPayingTwice() {
+		UUID account = this.wallet.openAccountWith("Lost Reply", "500.00");
+		this.wallet.openAccount("Friend");
+		AtomicInteger requests = new AtomicInteger();
+		// The server posts the payment, but the first reply never reaches the browser.
+		this.page.route(PAYMENTS, (route) -> {
+			if (requests.incrementAndGet() == 1) {
+				route.fetch();
+				route.abort();
+			}
+			else {
+				route.resume();
+			}
+		});
+		logInAs("Lost Reply");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		button("Try again").click();
+
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(requests).hasValue(2);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+	}
+
+	@Test
+	void aServerErrorIsAlsoTreatedAsAnUnknownResult() {
+		this.wallet.openAccountWith("Server Error", "500.00");
+		this.wallet.openAccount("Friend");
+		this.page.route(PAYMENTS, (route) -> route.fulfill(new Route.FulfillOptions().setStatus(502)));
+		logInAs("Server Error");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+	}
+
+	@Test
+	void refusesToSendMoreThanTheBalance() {
+		this.wallet.openAccountWith("Low Balance", "100.00");
+		this.wallet.openAccount("Friend");
+		logInAs("Low Balance");
+		button("Send money").click();
+
+		enterPayment("Friend", "100.01");
+
+		assertThat(this.page.getByLabel("Amount")).hasAccessibleDescription("You have ₱100.00. Enter a smaller amount.");
+		assertThat(this.page.getByLabel("Amount")).isFocused();
+	}
+
+	@Test
+	void showsWhenTheBalanceWasSpentSomewhereElse() {
+		UUID account = this.wallet.openAccountWith("Two Phones", "100.00");
+		UUID friend = this.wallet.openAccount("Friend");
+		logInAs("Two Phones");
+		button("Send money").click();
+		enterPayment("Friend", "80");
+		assertThat(button("Send ₱80.00")).isVisible();
+		this.wallet.transfer(WalletApi.newKey(), account, friend, "50.00");
+
+		button("Send ₱80.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Your balance is too low");
+	}
+
+	@Test
+	void explainsWhatIsWrongWithTheRecipientOrAmount() {
+		this.wallet.openAccountWith("Careless", "100.00");
+		logInAs("Careless");
+		button("Send money").click();
+		Locator number = this.page.getByLabel("Mobile number");
+		Locator amount = this.page.getByLabel("Amount");
+
+		number.fill("12345");
+		amount.fill("1.234");
+		button("Continue").click();
+		assertThat(number).hasAccessibleDescription("Enter an 11-digit number that starts with 09.");
+		assertThat(amount).hasAccessibleDescription("Enter an amount like 250 or 250.50.");
+
+		number.fill(local(this.wallet.mobileNumberOf("Careless")));
+		amount.fill("0");
+		button("Continue").click();
+		assertThat(number).hasAccessibleDescription("This is your own number.");
+		assertThat(amount).hasAccessibleDescription("Enter an amount like 250 or 250.50.");
+
+		number.fill(local(WalletApi.newMobileNumber()));
+		amount.fill("5");
+		button("Continue").click();
+		assertThat(number).hasAccessibleDescription("No wallet uses this number. Check that it is correct.");
+	}
+
+	@Test
+	void explainsAFailedLoginAndATakenNumber() {
+		logIn(this.wallet.mobileNumberOf("Forgetful"), "not-the-password");
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("The mobile number or password is incorrect.");
+
+		button("Create an account").click();
+		this.page.getByLabel("Full name").fill("Someone Else");
+		this.page.getByLabel("Mobile number").fill(local(this.wallet.mobileNumberOf("Forgetful")));
+		password().fill(WalletApi.PASSWORD);
+		button("Create account").click();
+		assertThat(this.page.getByLabel("Mobile number"))
+			.hasAccessibleDescription("This number already has an account. Log in instead.");
+	}
+
+	@Test
+	void stayingLoggedInSurvivesAReloadUntilLogout() {
+		this.wallet.openAccount("Reloader");
+		logInAs("Reloader");
+		assertThat(heading("Reloader")).isVisible();
+
+		this.page.reload();
+		assertThat(heading("Reloader")).isVisible();
+
+		button("Log out").click();
+		this.page.reload();
+		assertThat(heading("Log in")).isVisible();
+	}
+
+	@Test
+	void anExpiredLoginReturnsToTheLoginPage() {
+		this.wallet.openAccountWith("Expired", "100.00");
+		logInAs("Expired");
+		button("Send money").click();
+		this.page.route("**/api/**", (route) -> route.fulfill(new Route.FulfillOptions().setStatus(401)));
+
+		enterPayment("Friend", "10");
+
+		assertThat(heading("Log in")).isVisible();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Your login has expired");
+	}
+
+	@Test
+	void loadsOlderEntriesOnRequest() {
+		UUID account = this.wallet.openAccount("Regular");
+		for (int i = 0; i < 23; i++) {
+			this.wallet.cashIn(WalletApi.newKey(), account, "1.00");
+		}
+		logInAs("Regular");
+		assertThat(entries()).hasCount(20);
+
+		button("Show older entries").click();
+
+		assertThat(entries()).hasCount(23);
+		assertThat(button("Show older entries")).isHidden();
+	}
+
+	@Test
+	void theListStaysCompleteWhenMoneyArrivesWhileReadingOlderEntries() {
+		UUID account = this.wallet.openAccount("Busy");
+		for (int peso = 1; peso <= 23; peso++) {
+			this.wallet.cashIn(WalletApi.newKey(), account, peso + ".00");
+		}
+		logInAs("Busy");
+		assertThat(entries()).hasCount(20);
+		this.wallet.cashIn(WalletApi.newKey(), account, "24.00");
+
+		button("Show older entries").click();
+		assertThat(button("Show older entries")).isHidden();
+		button("Refresh").click();
+
+		String[] newestFirst = IntStream.iterate(24, (peso) -> peso >= 1, (peso) -> peso - 1)
+			.mapToObj((peso) -> "+" + peso + ".00")
+			.toArray(String[]::new);
+		assertThat(this.page.locator(".entry-amount")).hasText(newestFirst);
+	}
+
+	@Test
+	void showsANameAsTextEvenIfItLooksLikeHtml() {
+		this.wallet.openAccount("<img src=x>");
+		logInAs("<img src=x>");
+
+		assertThat(heading("<img src=x>")).isVisible();
+	}
+
+	@Test
+	void fitsASmallPhone() {
+		this.wallet.openAccountWith("Small Phone", "9999999999.99");
+		this.page.setViewportSize(320, 640);
+		logInAs("Small Phone");
+		assertThat(balance()).hasText("₱9,999,999,999.99");
+		assertThat(entries()).hasCount(1);
+
+		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
+	}
+
+	private void logInAs(String person) {
+		logIn(this.wallet.mobileNumberOf(person), WalletApi.PASSWORD);
+	}
+
+	private void logIn(String mobileNumber, String password) {
+		this.page.getByLabel("Mobile number").fill(local(mobileNumber));
+		password().fill(password);
+		button("Log in").click();
+	}
+
+	private void enterPayment(String recipient, String amount) {
+		this.page.getByLabel("Mobile number").fill(local(this.wallet.mobileNumberOf(recipient)));
+		this.page.getByLabel("Amount").fill(amount);
+		button("Continue").click();
+	}
+
+	private Locator password() {
+		return this.page.getByLabel("Password", new Page.GetByLabelOptions().setExact(true));
+	}
+
+	private Locator button(String name) {
+		return this.page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name).setExact(true));
+	}
+
+	private Locator heading(String name) {
+		return this.page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(name).setExact(true));
+	}
+
+	private Locator balance() {
+		return this.page.locator(".balance-amount");
+	}
+
+	private Locator entries() {
+		return this.page.locator("tbody").getByRole(AriaRole.ROW);
+	}
+
+	private static Page.GetByTextOptions exact() {
+		return new Page.GetByTextOptions().setExact(true);
+	}
+
+	/** The way people write it: +639171234567 becomes 0917 123 4567. */
+	private static String local(String mobileNumber) {
+		return "0" + mobileNumber.substring(3, 6) + " " + mobileNumber.substring(6, 9) + " "
+				+ mobileNumber.substring(9);
+	}
+
+}

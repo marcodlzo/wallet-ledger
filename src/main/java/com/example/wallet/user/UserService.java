@@ -31,6 +31,14 @@ public class UserService {
 		return create(mobileNumber, fullName, password, Role.USER);
 	}
 
+	public Optional<User> findByMobileNumber(String mobileNumber) {
+		return this.users.findByMobileNumber(mobileNumber);
+	}
+
+	User get(UUID userId) {
+		return this.users.findById(userId).orElseThrow();
+	}
+
 	AccessToken login(String mobileNumber, String password) {
 		Optional<User> user = this.users.findByMobileNumber(mobileNumber);
 		// Always check a hash, so response time does not reveal which numbers exist.
