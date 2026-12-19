@@ -47,7 +47,13 @@ Cash-ins need another side too, so they debit an internal "cash-in clearing" acc
 
 ## Run it
 
-You need JDK 21 or newer, and Docker running. The app starts its own PostgreSQL container. The two variables create the cash-in agent.
+The quickest way needs only Docker. It builds the app and starts it with a database and a cash-in agent:
+
+```bash
+docker compose -f compose.demo.yaml up --build
+```
+
+To work on the code, you need JDK 21 or newer, and Docker running. The app starts its own PostgreSQL container. The two variables create the cash-in agent.
 
 ```bash
 export WALLET_AGENT_MOBILE_NUMBER=+639170000001
@@ -66,7 +72,7 @@ $env:WALLET_AGENT_PASSWORD = 'local-agent-password'
 Then open http://localhost:8080:
 
 1. Create an account. A new wallet is empty.
-2. In a second tab, log in as the agent, with the number `0917 000 0001` and the password you set above. Cash in some money for your mobile number.
+2. In a second tab, log in as the agent, with the number `0917 000 0001` and the password `local-agent-password`. Cash in some money for your mobile number.
 3. Go back to the first tab. The money is there. To send some of it, create a second account in another tab.
 
 Each tab has its own login, so you can stay logged in as all three.
