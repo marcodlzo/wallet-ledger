@@ -1,5 +1,7 @@
 # Wallet Ledger
 
+[![CI](https://github.com/marcodlzo/wallet-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/marcodlzo/wallet-ledger/actions/workflows/ci.yml)
+
 An e-wallet: register, cash in, and send pesos to a mobile number. The interesting part is what happens when things go wrong. Two transfers race for the same balance, a phone loses signal and retries, or someone tries to spend another user's money.
 
 ![The wallet as an open passbook: the balance on the left page, the ledger entries on the right page](docs/wallet.png)
