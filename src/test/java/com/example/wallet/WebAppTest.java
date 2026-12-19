@@ -125,6 +125,7 @@ class WebAppTest {
 		assertThat(balance()).hasText("₱1,500.00");
 		assertThat(entries().first()).containsText("Cash in");
 		button("Send money").click();
+		this.page.getByLabel("Note (optional)").fill("Para sa <b>tanghalian</b>");
 		enterPayment("Web Ben", "120.75");
 		assertThat(this.page.getByText("We••• B.")).isVisible();
 		button("Send ₱120.75").click();
@@ -140,6 +141,7 @@ class WebAppTest {
 		logInAs("Web Ben");
 		assertThat(balance()).hasText("₱120.75");
 		assertThat(entries().first()).containsText("From We••• A.");
+		assertThat(entries().first()).containsText("Para sa <b>tanghalian</b>");
 		assertThat(entries().first()).containsText("+120.75");
 	}
 

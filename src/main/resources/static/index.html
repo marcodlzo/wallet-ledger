@@ -215,7 +215,7 @@
   <template id="entry-row">
     <tr role="row">
       <td role="cell" class="entry-date"><time><span data-text="day"></span> <span data-text="time"></span></time></td>
-      <td role="cell" class="entry-details" data-text="details"></td>
+      <td role="cell" class="entry-details"><span data-text="details"></span> <span class="entry-note" data-text="note"></span></td>
       <td role="cell" class="entry-amount number" data-text="amount"></td>
       <td role="cell" class="entry-balance number" data-text="balance"></td>
     </tr>
@@ -235,6 +235,11 @@
         <div class="peso"><input id="amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="amount-error"></div>
         <p class="field-error" id="amount-error"></p>
       </div>
+      <div class="field" data-field="note">
+        <label for="note">Note (optional)</label>
+        <input id="note" name="note" maxlength="100" autocomplete="off" aria-describedby="note-error">
+        <p class="field-error" id="note-error"></p>
+      </div>
       <div class="actions">
         <button class="primary">Continue</button>
         <button type="button" class="secondary" data-action="close">Cancel</button>
@@ -248,6 +253,7 @@
       <dl>
         <div><dt>To</dt><dd><span data-text="name"></span> <span class="figures" data-text="mobileNumber"></span></dd></div>
         <div><dt>Amount</dt><dd class="slip-amount" data-text="amount"></dd></div>
+        <div data-field="note"><dt>Note</dt><dd data-text="note"></dd></div>
       </dl>
       <p class="aside">This can’t be undone. Make sure the name matches.</p>
       <p class="notice" role="alert" hidden></p>

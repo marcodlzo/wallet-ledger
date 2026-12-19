@@ -12,15 +12,18 @@ import {
  * @param payment.title heading of the first step
  * @param payment.verb what the confirm button says before the amount
  * @param payment.check returns messages by field name if the details cannot work
- * @param payment.post moves the money, given the recipient account, amount and idempotency key
+ * @param payment.takesNote whether the person can add a note
+ * @param payment.post moves the money, given { accountId, amount, note } and the idempotency key
  * @param payment.onPosted called with the receipt and the masked name of the recipient
  * @param payment.onClose called when the person leaves the steps
  */
 export function startPayment(slot, payment, typed = {}) {
   const view = render('payment-details', { title: payment.title });
-  const [numberInput, amountInput] = view.querySelectorAll('input');
+  const [numberInput, amountInput, noteInput] = view.querySelectorAll('input');
   numberInput.value = typed.mobileNumber ?? '';
   amountInput.value = typed.amount ?? '';
+  noteInput.value = typed.note ?? '';
+  view.querySelector('[data-field="note"]').hidden = !payment.takesNote;
   onAction(view, 'close', payment.onClose);
 
   async function checkDetails() {
@@ -37,9 +40,11 @@ export function startPayment(slot, payment, typed = {}) {
       return;
     }
     const recipient = await lookUpRecipient(mobileNumber);
-    review(slot, payment, { mobileNumber, amount, recipient }, {
+    const note = noteInput.value.trim();
+    review(slot, payment, { mobileNumber, amount, note, recipient }, {
       mobileNumber: numberInput.value,
       amount: amountInput.value,
+      note,
     });
   }
 
@@ -62,15 +67,17 @@ export function startPayment(slot, payment, typed = {}) {
   show(slot, view);
 }
 
-function review(slot, payment, { mobileNumber, amount, recipient }, typed) {
+function review(slot, payment, { mobileNumber, amount, note, recipient }, typed) {
   // One key for this payment, however many times it is sent. The server acts on it once.
   const idempotencyKey = newKey();
   const view = render('payment-review', {
     name: recipient.name,
     mobileNumber: showMobileNumber(mobileNumber),
     amount: showPesos(amount),
+    note,
     confirm: `${payment.verb} ${showPesos(amount)}`,
   });
+  view.querySelector('[data-field="note"]').hidden = !note;
   const confirm = view.querySelector('[data-action="confirm"]');
   const back = view.querySelector('[data-action="back"]');
   let resultUnknown = false;
@@ -87,7 +94,7 @@ function review(slot, payment, { mobileNumber, amount, recipient }, typed) {
     showNotice(view, null);
     back.disabled = true;
     try {
-      const receipt = await payment.post(recipient.accountId, amount, idempotencyKey);
+      const receipt = await payment.post({ accountId: recipient.accountId, amount, note }, idempotencyKey);
       showReceipt(slot, payment, receipt, recipient.name);
       payment.onPosted(receipt, recipient.name);
     } catch (error) {

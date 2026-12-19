@@ -549,6 +549,15 @@ td + td {
   overflow-wrap: anywhere;
 }
 
+.entry-note {
+  display: block;
+  color: var(--ink-soft);
+}
+
+.entry-note:empty {
+  display: none;
+}
+
 .entry-amount {
   font-weight: 650;
 }

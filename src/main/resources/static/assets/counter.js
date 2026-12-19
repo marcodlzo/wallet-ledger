@@ -26,7 +26,7 @@ export function showCounter(app, profile, navigation) {
       title: 'Cash in for a customer',
       verb: 'Cash in',
       check: () => ({}),
-      post: cashIn,
+      post: ({ accountId, amount }, key) => cashIn({ accountId, amount }, key),
       onPosted: addRow,
       onClose: serveNextCustomer,
     });

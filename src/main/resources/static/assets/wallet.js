@@ -87,7 +87,9 @@ export async function showWallet(app, profile, navigation) {
       }
       return errors;
     },
-    post: (toAccountId, amount, key) => transfer(account.id, toAccountId, amount, key),
+    takesNote: true,
+    post: ({ accountId, amount, note }, key) => transfer(
+      { fromAccountId: account.id, toAccountId: accountId, amount, note }, key),
     onPosted: refresh,
     onClose: closePayment,
   }));
@@ -110,6 +112,7 @@ function toRow(entry) {
     day: showDay(entry.createdAt),
     time: showTime(entry.createdAt),
     details: describe(entry),
+    note: entry.note ?? '',
     amount: showChange(entry.amount),
     balance: showAmount(entry.balanceAfter),
   });

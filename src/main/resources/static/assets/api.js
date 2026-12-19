@@ -116,10 +116,10 @@ export function lookUpRecipient(mobileNumber) {
   return request('POST', '/recipient-lookups', { mobileNumber });
 }
 
-export function transfer(fromAccountId, toAccountId, amount, idempotencyKey) {
-  return request('POST', '/transfers', { fromAccountId, toAccountId, amount }, { 'Idempotency-Key': idempotencyKey });
+export function transfer(details, idempotencyKey) {
+  return request('POST', '/transfers', details, { 'Idempotency-Key': idempotencyKey });
 }
 
-export function cashIn(accountId, amount, idempotencyKey) {
-  return request('POST', '/cash-ins', { accountId, amount }, { 'Idempotency-Key': idempotencyKey });
+export function cashIn(details, idempotencyKey) {
+  return request('POST', '/cash-ins', details, { 'Idempotency-Key': idempotencyKey });
 }
