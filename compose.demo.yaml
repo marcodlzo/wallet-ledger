@@ -1,0 +1,28 @@
+# The whole application, for a demo on your own computer. Docker is all you need.
+# Not for production: the passwords below are public.
+name: wallet-ledger-demo
+services:
+  app:
+    build: .
+    ports:
+      - '127.0.0.1:8080:8080'
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/wallet
+      SPRING_DATASOURCE_USERNAME: wallet
+      SPRING_DATASOURCE_PASSWORD: local-only-password
+      WALLET_AGENT_MOBILE_NUMBER: '+639170000001'
+      WALLET_AGENT_PASSWORD: local-agent-password
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: 'postgres:18-alpine'
+    environment:
+      POSTGRES_DB: wallet
+      POSTGRES_USER: wallet
+      POSTGRES_PASSWORD: local-only-password
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wallet -d wallet']
+      interval: 2s
+      timeout: 3s
+      retries: 30
