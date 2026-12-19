@@ -77,12 +77,17 @@ class LedgerController {
 		return this.entries.findRecentRecipients(userId, RECENT).stream().map(RecipientResponse::from).toList();
 	}
 
+	/**
+	 * To get the next page, the client passes the last transaction it has. Page numbers would
+	 * shift whenever money arrives. The position is a transaction id, because the number of an
+	 * entry would reveal how many payments the whole system handles.
+	 */
 	@GetMapping("/accounts/{id}/entries")
-	EntryPage entries(@CurrentUserId UUID userId, @PathVariable UUID id,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
+	EntryPage entries(@CurrentUserId UUID userId, @PathVariable UUID id, @RequestParam(required = false) UUID before,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
 		this.accounts.getOwnedBy(userId, id);
-		Slice<LedgerEntry> slice = this.entries.findNewestFirst(id, PageRequest.of(page, size));
+		long beforeId = (before != null) ? this.entries.findId(id, before).orElse(0L) : Long.MAX_VALUE;
+		Slice<LedgerEntry> slice = this.entries.findNewestFirst(id, beforeId, PageRequest.ofSize(size));
 		List<UUID> transactionIds = slice.map((entry) -> entry.getTransaction().getId()).getContent();
 		Map<UUID, String> names = this.entries.findCounterparties(id, transactionIds)
 			.stream()

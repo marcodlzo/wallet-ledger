@@ -4,10 +4,12 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.UUID;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -187,6 +189,32 @@ class LedgerApiTest {
 	}
 
 	@Test
+	void anEntryThatArrivesMeanwhileDoesNotShiftTheNextPage() {
+		UUID ana = this.wallet.openAccount("Ana");
+		for (String amount : List.of("1.00", "2.00", "3.00", "4.00")) {
+			this.wallet.cashIn(newKey(), ana, amount);
+		}
+		String entries = "/api/accounts/" + ana + "/entries?size=2";
+		MvcTestResult newest = this.wallet.getAs("Ana", entries);
+		this.wallet.cashIn(newKey(), ana, "5.00");
+
+		MvcTestResult older = this.wallet.getAs("Ana", entries + "&before=" + read(newest, "$.items[1].transactionId"));
+
+		assertThat(amountsOf(newest)).containsExactly("4.00", "3.00");
+		assertThat(newest).bodyJson().extractingPath("$.hasNext").isEqualTo(true);
+		assertThat(amountsOf(older)).containsExactly("2.00", "1.00");
+		assertThat(older).bodyJson().extractingPath("$.hasNext").isEqualTo(false);
+	}
+
+	@Test
+	void nothingComesBeforeATransactionOfSomeoneElse() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		String other = read(this.wallet.cashIn(newKey(), this.wallet.openAccount("Ben"), "1.00"), "$.transactionId");
+
+		assertThat(amountsOf(this.wallet.getAs("Ana", "/api/accounts/" + ana + "/entries?before=" + other))).isEmpty();
+	}
+
+	@Test
 	void entriesShowTheMaskedNameOfTheOtherPerson() {
 		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
 		UUID ben = this.wallet.openAccount("Ben");
@@ -242,6 +270,10 @@ class LedgerApiTest {
 		MvcTestResult entries = this.wallet.getAs("Ana", "/api/accounts/" + ana + "/entries");
 
 		assertThat(read(entries, "$.items[0].counterparty")).isNull();
+	}
+
+	private static List<String> amountsOf(MvcTestResult entries) {
+		return JsonPath.read(WalletApi.body(entries), "$.items[*].amount");
 	}
 
 }

@@ -3,6 +3,7 @@ package com.example.wallet.ledger;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.example.wallet.user.User;
@@ -14,8 +15,15 @@ import org.springframework.data.jpa.repository.Query;
 
 interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 
-	@Query("select e from LedgerEntry e join fetch e.transaction where e.accountId = :accountId order by e.id desc")
-	Slice<LedgerEntry> findNewestFirst(UUID accountId, Pageable page);
+	@Query("""
+			select e from LedgerEntry e join fetch e.transaction
+			where e.accountId = :accountId and e.id < :beforeId
+			order by e.id desc
+			""")
+	Slice<LedgerEntry> findNewestFirst(UUID accountId, long beforeId, Pageable page);
+
+	@Query("select e.id from LedgerEntry e where e.accountId = :accountId and e.transaction.id = :transactionId")
+	Optional<Long> findId(UUID accountId, UUID transactionId);
 
 	/** The people on the other side of these transactions. A cash-in has none. */
 	@Query("""

@@ -113,8 +113,9 @@ export function getAccount(id) {
   return request('GET', `/accounts/${id}`);
 }
 
-export function getEntries(accountId, page, size) {
-  return request('GET', `/accounts/${accountId}/entries?page=${page}&size=${size}`);
+/** @param before the transaction after which the list continues, or nothing for the newest entries */
+export function getEntries(accountId, before) {
+  return request('GET', `/accounts/${accountId}/entries${before ? `?before=${before}` : ''}`);
 }
 
 /** @param month for example 2026-12 */

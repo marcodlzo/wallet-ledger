@@ -7,8 +7,6 @@ import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos,
 import { startPayment } from './payment.js';
 import { startStatement } from './statement.js';
 
-const PAGE_SIZE = 20;
-
 export async function showWallet(app, profile, navigation) {
   let account = await getOrOpenAccount();
   const view = render('wallet-view', {
@@ -21,6 +19,7 @@ export async function showWallet(app, profile, navigation) {
   const older = view.querySelector('[data-action="older"]');
   // Transaction ids of the rows on the page: always the newest entries, without gaps.
   let shown = new Set();
+  let oldest;
 
   const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, { onClose: clearDesk }));
 
@@ -31,26 +30,33 @@ export async function showWallet(app, profile, navigation) {
     amount.classList.toggle('is-long', amount.textContent.length > 12);
   }
 
+  function remember(items) {
+    items.forEach((entry) => shown.add(entry.transactionId));
+    oldest = items.at(-1)?.transactionId ?? oldest;
+  }
+
   async function refreshEntries() {
-    const { items, hasNext } = await getEntries(account.id, 0, PAGE_SIZE);
+    const { items, hasNext } = await getEntries(account.id);
     const isFirstLoad = !view.isConnected;
-    if (!items.some((entry) => shown.has(entry.transactionId))) {
+    const newItems = items.filter((entry) => !shown.has(entry.transactionId));
+    // Nothing in common: more arrived than fits in one page, so start the list again.
+    if (newItems.length === items.length) {
       shown = new Set();
       rows.replaceChildren();
+      remember(items);
       older.hidden = !hasNext;
     }
-    const newRows = items.filter((entry) => !shown.has(entry.transactionId)).map(entryRow);
+    const newRows = newItems.map(entryRow);
     newRows.forEach((row) => row.classList.toggle('is-new', !isFirstLoad));
     rows.prepend(...newRows);
-    items.forEach((entry) => shown.add(entry.transactionId));
+    newItems.forEach((entry) => shown.add(entry.transactionId));
     view.querySelector('.empty').hidden = shown.size > 0;
   }
 
   async function loadOlderEntries() {
-    const { items, hasNext } = await getEntries(account.id, Math.floor(shown.size / PAGE_SIZE), PAGE_SIZE);
-    // Entries that arrived since the last load shift the pages, so skip the overlap.
-    rows.append(...items.filter((entry) => !shown.has(entry.transactionId)).map(entryRow));
-    items.forEach((entry) => shown.add(entry.transactionId));
+    const { items, hasNext } = await getEntries(account.id, oldest);
+    rows.append(...items.map(entryRow));
+    remember(items);
     older.hidden = !hasNext;
   }
 

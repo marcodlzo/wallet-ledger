@@ -116,7 +116,7 @@ $env:MAVEN_OPTS = '-Djavax.net.ssl.trustStoreType=Windows-ROOT'
 | POST | `/api/accounts` | User | Open an account |
 | GET | `/api/accounts` | User | List your accounts |
 | GET | `/api/accounts/{id}` | Owner | Show one account |
-| GET | `/api/accounts/{id}/entries?page=0&size=20` | Owner | List entries, newest first |
+| GET | `/api/accounts/{id}/entries` | Owner | List the newest entries. Add `?before=<transactionId>` to continue after the last one you have. |
 | GET | `/api/accounts/{id}/statement?month=2026-12` | Owner | Download the entries of a month as CSV |
 | POST | `/api/recipient-lookups` | User | Find the account and masked name for a mobile number |
 | POST | `/api/cash-ins` | Agent | Add money to any customer account |
