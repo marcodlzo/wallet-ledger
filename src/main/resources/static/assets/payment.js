@@ -14,6 +14,7 @@ import {
  * @param payment.verb what the confirm button says before the amount
  * @param payment.check returns messages by field name if the details cannot work
  * @param payment.describeLimit loads a sentence about how much the person can send, if there is a limit
+ * @param payment.recentRecipients loads people to choose from, if there are any
  * @param payment.takesNote whether the person can add a note
  * @param payment.post moves the money, given { accountId, amount, note } and the idempotency key
  * @param payment.onPosted called with the receipt
@@ -33,6 +34,12 @@ export function startPayment(slot, payment, typed = {}) {
   limit.hidden = !payment.describeLimit;
   // Without an answer the form still works: the limit is checked again before the review.
   payment.describeLimit?.().then((text) => { limit.textContent = text; }, () => { limit.hidden = true; });
+  payment.recentRecipients?.().then((people) => {
+    view.querySelector('.recent').append(...people.map((person) => toButton(person, () => {
+      numberInput.value = showMobileNumber(person.mobileNumber);
+      amountInput.focus();
+    })));
+  }, () => {});
 
   async function checkDetails() {
     const mobileNumber = parseMobileNumber(numberInput.value);
@@ -73,6 +80,12 @@ export function startPayment(slot, payment, typed = {}) {
     });
   });
   show(slot, view);
+}
+
+function toButton({ name, mobileNumber }, choose) {
+  const button = render('recent-recipient', { name, mobileNumber: showMobileNumber(mobileNumber) });
+  button.addEventListener('click', choose);
+  return button;
 }
 
 function review(slot, payment, { mobileNumber, amount, note, recipient }, typed) {

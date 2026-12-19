@@ -258,6 +258,19 @@ class WebAppTest {
 	}
 
 	@Test
+	void aRecentRecipientFillsInTheNumber() {
+		UUID account = this.wallet.openAccountWith("Regular Payer", "100.00");
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Landlord"), "10.00");
+		logInAs("Regular Payer");
+		button("Send money").click();
+
+		button("La••• " + local(this.wallet.mobileNumberOf("Landlord"))).click();
+
+		assertThat(this.page.getByLabel("Mobile number")).hasValue(local(this.wallet.mobileNumberOf("Landlord")));
+		assertThat(this.page.getByLabel("Amount")).isFocused();
+	}
+
+	@Test
 	void refusesToSendMoreThanTheBalance() {
 		this.wallet.openAccountWith("Low Balance", "100.00");
 		this.wallet.openAccount("Friend");

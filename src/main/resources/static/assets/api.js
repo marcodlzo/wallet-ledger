@@ -137,6 +137,10 @@ export function getTransferLimit() {
   return request('GET', '/transfer-limit');
 }
 
+export function getRecentRecipients() {
+  return request('GET', '/recent-recipients');
+}
+
 export function transfer(details, idempotencyKey) {
   return request('POST', '/transfers', details, { 'Idempotency-Key': idempotencyKey });
 }

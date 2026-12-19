@@ -1,5 +1,5 @@
 import {
-  NoReplyError, getAccount, getEntries, getOrOpenAccount, getTransferLimit, transfer,
+  NoReplyError, getAccount, getEntries, getOrOpenAccount, getRecentRecipients, getTransferLimit, transfer,
 } from './api.js';
 import { onAction, render, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
@@ -105,6 +105,7 @@ export async function showWallet(app, profile, navigation) {
       return errors;
     },
     describeLimit: async () => describeRemaining((await getTransferLimit()).remaining),
+    recentRecipients: getRecentRecipients,
     takesNote: true,
     post: ({ accountId, amount, note }, key) => transfer(
       { fromAccountId: account.id, toAccountId: accountId, amount, note }, key),

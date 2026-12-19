@@ -278,6 +278,7 @@
         <label for="mobileNumber">Mobile number</label>
         <input id="mobileNumber" name="mobileNumber" type="tel" autocomplete="off" placeholder="0917 123 4567" aria-describedby="mobileNumber-error">
         <p class="field-error" id="mobileNumber-error"></p>
+        <div class="recent" role="group" aria-label="Recent recipients"></div>
       </div>
       <div class="field">
         <label for="amount">Amount</label>
@@ -294,6 +295,10 @@
         <button type="button" class="secondary" data-action="close"></button>
       </div>
     </form>
+  </template>
+
+  <template id="recent-recipient">
+    <button type="button"><span data-text="name"></span> <span class="figures" data-text="mobileNumber"></span></button>
   </template>
 
   <template id="payment-review">

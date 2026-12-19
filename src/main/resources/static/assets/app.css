@@ -282,6 +282,33 @@ input[aria-invalid="true"] {
   display: none;
 }
 
+.recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.recent:empty {
+  display: none;
+}
+
+.recent button {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--paper-line);
+  border-radius: 0.4rem;
+  background: #fff;
+  text-align: left;
+}
+
+.recent button:hover {
+  border-color: var(--cloth);
+}
+
+.recent .figures {
+  display: block;
+}
+
 .peso {
   position: relative;
 }
