@@ -78,6 +78,8 @@ public class UserService {
 	/** Also logs out every other device, in case the old password was stolen. */
 	@Transactional
 	void changePassword(UUID userId, UUID sessionId, String currentPassword, String newPassword) {
+		String attemptKey = "password:" + userId;
+		this.limiter.attempt(attemptKey, PASSWORD_ATTEMPTS, PASSWORD_WINDOW);
 		User user = get(userId);
 		if (!this.passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
 			throw new WrongPasswordException();
@@ -85,6 +87,7 @@ public class UserService {
 		user.setPasswordHash(this.passwordEncoder.encode(newPassword));
 		this.users.saveAndFlush(user);
 		this.sessions.deleteOthers(userId, sessionId);
+		this.limiter.reset(attemptKey);
 	}
 
 	private AccessToken openSession(User user, String device) {

@@ -103,6 +103,17 @@ class SessionApiTest {
 	}
 
 	@Test
+	void aStolenTokenCannotBeUsedToGuessThePassword() {
+		String stolenToken = logIn();
+		for (int i = 0; i < 5; i++) {
+			changePassword(stolenToken, "wrong-guess-" + i, "a-brand-new-password");
+		}
+
+		assertThat(changePassword(stolenToken, PASSWORD, "a-brand-new-password"))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
+	@Test
 	void theNightlyCleanupDeletesOnlyOldSessions() {
 		String old = logIn();
 		String open = logIn();
