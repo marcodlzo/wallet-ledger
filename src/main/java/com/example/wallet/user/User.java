@@ -75,6 +75,10 @@ public class User {
 		return this.passwordHash;
 	}
 
+	void setPasswordHash(String passwordHash) {
+		this.passwordHash = passwordHash;
+	}
+
 	public Role getRole() {
 		return this.role;
 	}

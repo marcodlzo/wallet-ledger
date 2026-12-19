@@ -71,6 +71,35 @@ class SessionApiTest {
 		assertThat(this.wallet.getWithToken(dina, "/api/me")).hasStatusOk();
 	}
 
+	@Test
+	void changingThePasswordLogsOutOtherDevices() {
+		String stolenToken = logIn();
+		String owner = logIn();
+
+		assertThat(changePassword(owner, PASSWORD, "a-brand-new-password")).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.getWithToken(stolenToken, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(this.wallet.getWithToken(owner, "/api/me")).hasStatusOk();
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(this.wallet.login(this.mobileNumber, "a-brand-new-password")).hasStatusOk();
+	}
+
+	@Test
+	void changingThePasswordNeedsTheCurrentOne() {
+		String token = logIn();
+
+		assertThat(changePassword(token, "not-the-password", "a-brand-new-password"))
+			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(changePassword(token, PASSWORD, "short")).hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD)).hasStatusOk();
+	}
+
+	private MvcTestResult changePassword(String token, String currentPassword, String newPassword) {
+		return this.wallet.postWithToken(token, "/api/me/password",
+				"{\"currentPassword\":\"%s\",\"newPassword\":\"%s\"}".formatted(currentPassword, newPassword));
+	}
+
 	private String logIn() {
 		return read(this.wallet.login(this.mobileNumber, PASSWORD), "$.accessToken");
 	}

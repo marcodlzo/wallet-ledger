@@ -7,6 +7,7 @@ import com.example.wallet.ledger.InsufficientFundsException;
 import com.example.wallet.ledger.SameAccountTransferException;
 import com.example.wallet.user.InvalidLoginException;
 import com.example.wallet.user.MobileNumberTakenException;
+import com.example.wallet.user.WrongPasswordException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -50,6 +51,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(InvalidLoginException ex) {
 		return problem(HttpStatus.UNAUTHORIZED, "Login failed", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(WrongPasswordException ex) {
+		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Wrong password", ex);
 	}
 
 	private static ProblemDetail problem(HttpStatus status, String title, RuntimeException ex) {

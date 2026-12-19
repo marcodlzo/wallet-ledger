@@ -2,6 +2,7 @@ package com.example.wallet.user;
 
 import java.util.UUID;
 
+import com.example.wallet.security.CurrentSessionId;
 import com.example.wallet.security.CurrentUserId;
 import com.example.wallet.user.AccessTokens.AccessToken;
 import jakarta.validation.Valid;
@@ -46,6 +47,17 @@ class UserController {
 	AccessToken login(@Valid @RequestBody LoginRequest request,
 			@RequestHeader(name = HttpHeaders.USER_AGENT, defaultValue = "Unknown device") String device) {
 		return this.users.login(request.mobileNumber(), request.password(), device);
+	}
+
+	@PostMapping("/me/password")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void changePassword(@CurrentUserId UUID userId, @CurrentSessionId UUID sessionId,
+			@Valid @RequestBody ChangePasswordRequest request) {
+		this.users.changePassword(userId, sessionId, request.currentPassword(), request.newPassword());
+	}
+
+	record ChangePasswordRequest(@NotNull @Size(max = 64) String currentPassword,
+			@NotNull @Size(min = 12, max = 64) String newPassword) {
 	}
 
 	record RegisterRequest(@NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,

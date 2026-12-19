@@ -9,6 +9,7 @@ import com.example.wallet.user.AccessTokens.AccessToken;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
@@ -56,6 +57,18 @@ public class UserService {
 		return user.filter((found) -> passwordMatches)
 			.map((found) -> openSession(found, device))
 			.orElseThrow(InvalidLoginException::new);
+	}
+
+	/** Also logs out every other device, in case the old password was stolen. */
+	@Transactional
+	void changePassword(UUID userId, UUID sessionId, String currentPassword, String newPassword) {
+		User user = get(userId);
+		if (!this.passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+			throw new WrongPasswordException();
+		}
+		user.setPasswordHash(this.passwordEncoder.encode(newPassword));
+		this.users.saveAndFlush(user);
+		this.sessions.deleteOthers(userId, sessionId);
 	}
 
 	private AccessToken openSession(User user, String device) {
