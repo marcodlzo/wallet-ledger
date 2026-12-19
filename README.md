@@ -47,6 +47,12 @@ $env:WALLET_AGENT_PASSWORD = 'local-agent-password'
 .\mvnw.cmd spring-boot:run
 ```
 
+To see it work on Windows, leave the app running and open a second terminal in this folder. The demo registers two users, moves money between them, and shows which requests are refused:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File demo.ps1
+```
+
 To run the tests, use `./mvnw test`.
 
 Tokens are signed with a random key by default, so a restart logs everyone out. To keep them valid, set `WALLET_JWT_SECRET` to the Base64 form of at least 32 random bytes.
