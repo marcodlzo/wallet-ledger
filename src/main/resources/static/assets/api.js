@@ -113,9 +113,13 @@ export function getAccount(id) {
   return request('GET', `/accounts/${id}`);
 }
 
-/** @param before the transaction after which the list continues, or nothing for the newest entries */
-export function getEntries(accountId, before) {
-  return request('GET', `/accounts/${accountId}/entries${before ? `?before=${before}` : ''}`);
+/**
+ * @param direction IN, OUT or BOTH
+ * @param before the transaction after which the list continues, or nothing for the newest entries
+ */
+export function getEntries(accountId, direction, before) {
+  const query = new URLSearchParams({ direction, ...(before && { before }) });
+  return request('GET', `/accounts/${accountId}/entries?${query}`);
 }
 
 /** @param month for example 2026-12 */

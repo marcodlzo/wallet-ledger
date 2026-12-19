@@ -17,6 +17,7 @@ export async function showWallet(app, profile, navigation) {
   const deskAtRest = [...desk.children];
   const rows = view.querySelector('tbody');
   const older = view.querySelector('[data-action="older"]');
+  const direction = view.querySelector('#direction');
   // Transaction ids of the rows on the page: always the newest entries, without gaps.
   let shown = new Set();
   let oldest;
@@ -36,10 +37,10 @@ export async function showWallet(app, profile, navigation) {
   }
 
   async function refreshEntries() {
-    const { items, hasNext } = await getEntries(account.id);
+    const { items, hasNext } = await getEntries(account.id, direction.value);
     const isFirstLoad = !view.isConnected;
     const newItems = items.filter((entry) => !shown.has(entry.transactionId));
-    // Nothing in common: more arrived than fits in one page, so start the list again.
+    // Nothing in common: the filter changed, or more arrived than fits in one page. Start the list again.
     if (newItems.length === items.length) {
       shown = new Set();
       rows.replaceChildren();
@@ -50,11 +51,13 @@ export async function showWallet(app, profile, navigation) {
     newRows.forEach((row) => row.classList.toggle('is-new', !isFirstLoad));
     rows.prepend(...newRows);
     newItems.forEach((entry) => shown.add(entry.transactionId));
-    view.querySelector('.empty').hidden = shown.size > 0;
+    const isFiltered = direction.value !== 'BOTH';
+    view.querySelector('[data-empty="all"]').hidden = shown.size > 0 || isFiltered;
+    view.querySelector('[data-empty="filtered"]').hidden = shown.size > 0 || !isFiltered;
   }
 
   async function loadOlderEntries() {
-    const { items, hasNext } = await getEntries(account.id, oldest);
+    const { items, hasNext } = await getEntries(account.id, direction.value, oldest);
     rows.append(...items.map(entryRow));
     remember(items);
     older.hidden = !hasNext;
@@ -86,6 +89,10 @@ export async function showWallet(app, profile, navigation) {
     await navigator.clipboard.writeText(showMobileNumber(profile.mobileNumber).replaceAll(' ', ''));
     copy.textContent = 'Copied';
     setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+  });
+  direction.addEventListener('change', () => {
+    shown = new Set();
+    load(refreshEntries);
   });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);

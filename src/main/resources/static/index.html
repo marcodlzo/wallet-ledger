@@ -117,6 +117,14 @@
             <button type="button" class="link" data-action="refresh">Refresh</button>
           </div>
         </header>
+        <div class="filter">
+          <label for="direction">Show</label>
+          <select id="direction">
+            <option value="BOTH">All entries</option>
+            <option value="IN">Money in</option>
+            <option value="OUT">Money out</option>
+          </select>
+        </div>
         <!-- Explicit roles, because small screens lay the rows out as a grid. -->
         <table role="table">
           <thead role="rowgroup">
@@ -129,7 +137,8 @@
           </thead>
           <tbody role="rowgroup"></tbody>
         </table>
-        <p class="empty" hidden><strong>No entries yet.</strong> To add money, go to a cash-in counter and give your mobile number.</p>
+        <p class="empty" data-empty="filtered" hidden>No entries of this kind.</p>
+        <p class="empty" data-empty="all" hidden><strong>No entries yet.</strong> To add money, go to a cash-in counter and give your mobile number.</p>
         <button type="button" class="secondary" data-action="older" hidden>Show older entries</button>
       </section>
     </div>

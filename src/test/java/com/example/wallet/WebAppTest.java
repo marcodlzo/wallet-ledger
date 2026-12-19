@@ -460,6 +460,26 @@ class WebAppTest {
 	}
 
 	@Test
+	void showsOnlyMoneyInOrOnlyMoneyOut() {
+		UUID account = this.wallet.openAccountWith("Entry Filter", "100.00");
+		UUID friend = this.wallet.openAccount("Friend");
+		logInAs("Entry Filter");
+		assertThat(entries()).hasCount(1);
+
+		this.page.getByLabel("Show").selectOption("Money out");
+		assertThat(this.page.getByText("No entries of this kind")).isVisible();
+		assertThat(entries()).hasCount(0);
+
+		this.wallet.transfer(WalletApi.newKey(), account, friend, "30.00");
+		button("Refresh").click();
+		assertThat(entries()).hasCount(1);
+		assertThat(entries().first()).containsText("−30.00");
+
+		this.page.getByLabel("Show").selectOption("All entries");
+		assertThat(entries()).hasCount(2);
+	}
+
+	@Test
 	void loadsOlderEntriesOnRequest() {
 		UUID account = this.wallet.openAccount("Regular");
 		for (int i = 0; i < 23; i++) {
