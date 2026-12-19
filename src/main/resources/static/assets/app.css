@@ -232,6 +232,7 @@ label {
 
 .label-row {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
 }
 
@@ -557,6 +558,11 @@ td + td {
 .entry-note {
   display: block;
   color: var(--ink-soft);
+}
+
+/* On its own line, so the name stays level with the date and the amount. */
+.entry-details .link {
+  display: block;
 }
 
 .entry-note:empty {
