@@ -104,7 +104,7 @@ class WebAppTest {
 	void aNewCustomerRegistersAndGetsAnEmptyWallet() {
 		button("Create an account").click();
 		this.page.getByLabel("Full name").fill("Liza Ramos");
-		this.page.getByLabel("Mobile number").fill(local(WalletApi.newMobileNumber()));
+		field("Mobile number").fill(local(WalletApi.newMobileNumber()));
 		password().fill(WalletApi.PASSWORD);
 		button("Create account").click();
 
@@ -266,7 +266,7 @@ class WebAppTest {
 
 		button("La••• " + local(this.wallet.mobileNumberOf("Landlord"))).click();
 
-		assertThat(this.page.getByLabel("Mobile number")).hasValue(local(this.wallet.mobileNumberOf("Landlord")));
+		assertThat(field("Mobile number")).hasValue(local(this.wallet.mobileNumberOf("Landlord")));
 		assertThat(this.page.getByLabel("Amount")).isFocused();
 	}
 
@@ -319,7 +319,7 @@ class WebAppTest {
 		this.wallet.openAccountWith("Careless", "100.00");
 		logInAs("Careless");
 		button("Send money").click();
-		Locator number = this.page.getByLabel("Mobile number");
+		Locator number = field("Mobile number");
 		Locator amount = this.page.getByLabel("Amount");
 
 		number.fill("12345");
@@ -347,10 +347,10 @@ class WebAppTest {
 
 		button("Create an account").click();
 		this.page.getByLabel("Full name").fill("Someone Else");
-		this.page.getByLabel("Mobile number").fill(local(this.wallet.mobileNumberOf("Forgetful")));
+		field("Mobile number").fill(local(this.wallet.mobileNumberOf("Forgetful")));
 		password().fill(WalletApi.PASSWORD);
 		button("Create account").click();
-		assertThat(this.page.getByLabel("Mobile number"))
+		assertThat(field("Mobile number"))
 			.hasAccessibleDescription("This number already has an account. Log in instead.");
 	}
 
@@ -532,13 +532,13 @@ class WebAppTest {
 	}
 
 	private void logIn(String mobileNumber, String password) {
-		this.page.getByLabel("Mobile number").fill(local(mobileNumber));
+		field("Mobile number").fill(local(mobileNumber));
 		password().fill(password);
 		button("Log in").click();
 	}
 
 	private void enterPayment(String recipient, String amount) {
-		this.page.getByLabel("Mobile number").fill(local(this.wallet.mobileNumberOf(recipient)));
+		field("Mobile number").fill(local(this.wallet.mobileNumberOf(recipient)));
 		this.page.getByLabel("Amount").fill(amount);
 		button("Continue").click();
 	}
