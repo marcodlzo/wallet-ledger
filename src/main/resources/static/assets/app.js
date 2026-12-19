@@ -1,6 +1,7 @@
 import { NoReplyError, getProfile, isLoggedIn, logOut } from './api.js';
 import { showCounter } from './counter.js';
 import { onAction, render, show } from './dom.js';
+import { onIdle } from './idle.js';
 import { showLogin } from './login.js';
 import { showSecurity } from './security.js';
 import { showWallet } from './wallet.js';
@@ -42,6 +43,13 @@ function leave() {
   logOut();
   showLogin(app, start);
 }
+
+onIdle(() => {
+  if (isLoggedIn()) {
+    logOut();
+    showLogin(app, start, 'You were logged out because nobody used the page for 5 minutes.');
+  }
+});
 
 window.addEventListener('login-expired', () => showLogin(app, start, 'Your login has expired. Log in again.'));
 

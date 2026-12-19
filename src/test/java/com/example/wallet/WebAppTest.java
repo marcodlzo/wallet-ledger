@@ -329,6 +329,22 @@ class WebAppTest {
 	}
 
 	@Test
+	void logsOutWhenNobodyUsesThePage() {
+		this.wallet.openAccount("Forgot To Log Out");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Forgot To Log Out");
+		assertThat(heading("Forgot To Log Out")).isVisible();
+
+		this.page.clock().runFor(4 * 60_000);
+		assertThat(heading("Forgot To Log Out")).isVisible();
+		this.page.clock().runFor(2 * 60_000);
+
+		assertThat(heading("Log in")).isVisible();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("nobody used the page for 5 minutes");
+	}
+
+	@Test
 	void anExpiredLoginReturnsToTheLoginPage() {
 		this.wallet.openAccountWith("Expired", "100.00");
 		logInAs("Expired");
