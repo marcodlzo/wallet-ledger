@@ -21,7 +21,8 @@ public class Account {
 	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
 
-	private String ownerName;
+	/** Null only for system accounts. */
+	private UUID ownerId;
 
 	@Enumerated(EnumType.STRING)
 	private AccountType type;
@@ -33,10 +34,14 @@ public class Account {
 	protected Account() {
 	}
 
-	Account(String ownerName) {
-		this.ownerName = ownerName;
+	Account(UUID ownerId) {
+		this.ownerId = ownerId;
 		this.type = AccountType.USER;
 		this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+	}
+
+	public boolean isOwnedBy(UUID userId) {
+		return userId.equals(this.ownerId);
 	}
 
 	public boolean canPay(Money amount) {
@@ -52,10 +57,6 @@ public class Account {
 
 	public UUID getId() {
 		return this.id;
-	}
-
-	public String getOwnerName() {
-		return this.ownerName;
 	}
 
 	public AccountType getType() {

@@ -33,37 +33,43 @@ public class LedgerService {
 	}
 
 	@Transactional
-	public Receipt cashIn(String idempotencyKey, UUID accountId, Money amount) {
-		return post(TransactionType.CASH_IN, idempotencyKey, CASH_IN_ACCOUNT, AccountType.SYSTEM, accountId, amount);
+	public Receipt cashIn(UUID agentId, String idempotencyKey, UUID accountId, Money amount) {
+		return post(TransactionType.CASH_IN, agentId, idempotencyKey, CASH_IN_ACCOUNT, accountId, amount);
 	}
 
 	@Transactional
-	public Receipt transfer(String idempotencyKey, UUID from, UUID to, Money amount) {
+	public Receipt transfer(UUID userId, String idempotencyKey, UUID from, UUID to, Money amount) {
 		if (from.equals(to)) {
 			throw new SameAccountTransferException();
 		}
-		return post(TransactionType.TRANSFER, idempotencyKey, from, AccountType.USER, to, amount);
+		return post(TransactionType.TRANSFER, userId, idempotencyKey, from, to, amount);
 	}
 
 	/**
 	 * Everything here is one database transaction. If any step fails, the claim on the
 	 * idempotency key is rolled back too, so the client can retry with the same key.
 	 */
-	private Receipt post(TransactionType type, String idempotencyKey, UUID from, AccountType fromType, UUID to,
+	private Receipt post(TransactionType type, UUID requestedBy, String idempotencyKey, UUID from, UUID to,
 			Money amount) {
 		UUID transactionId = UUID.randomUUID();
 		Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 		String fingerprint = "%s:%s:%s:%d".formatted(type, from, to, amount.centavos());
 
 		int inserted = this.transactions.insertIfKeyIsNew(transactionId, type.name(), amount.centavos(),
-				idempotencyKey, fingerprint, createdAt);
+				requestedBy, idempotencyKey, fingerprint, createdAt);
 		if (inserted == 0) {
-			return replay(idempotencyKey, fingerprint);
+			return replay(requestedBy, idempotencyKey, fingerprint);
 		}
 
 		List<Account> locked = this.accounts.findAllForUpdate(List.of(from, to));
-		Account source = find(locked, from, fromType);
-		Account target = find(locked, to, AccountType.USER);
+		Account source = find(locked, from);
+		Account target = find(locked, to);
+		if (type == TransactionType.TRANSFER && !source.isOwnedBy(requestedBy)) {
+			throw new AccountNotFoundException(from);
+		}
+		if (target.getType() == AccountType.SYSTEM) {
+			throw new AccountNotFoundException(to);
+		}
 		if (!source.canPay(amount)) {
 			throw new InsufficientFundsException(from);
 		}
@@ -75,17 +81,18 @@ public class LedgerService {
 		return new Receipt(transactionId, type, amount, createdAt);
 	}
 
-	private Receipt replay(String idempotencyKey, String fingerprint) {
-		LedgerTransaction original = this.transactions.findByIdempotencyKey(idempotencyKey).orElseThrow();
+	private Receipt replay(UUID requestedBy, String idempotencyKey, String fingerprint) {
+		LedgerTransaction original = this.transactions.findByRequestedByAndIdempotencyKey(requestedBy, idempotencyKey)
+			.orElseThrow();
 		if (!original.wasCreatedBy(fingerprint)) {
 			throw new IdempotencyKeyReusedException();
 		}
 		return original.toReceipt();
 	}
 
-	private static Account find(List<Account> locked, UUID accountId, AccountType type) {
+	private static Account find(List<Account> locked, UUID accountId) {
 		return locked.stream()
-			.filter((account) -> account.getId().equals(accountId) && account.getType() == type)
+			.filter((account) -> account.getId().equals(accountId))
 			.findFirst()
 			.orElseThrow(() -> new AccountNotFoundException(accountId));
 	}

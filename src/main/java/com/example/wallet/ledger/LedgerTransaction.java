@@ -25,6 +25,8 @@ class LedgerTransaction {
 
 	private long amount;
 
+	private UUID requestedBy;
+
 	private String idempotencyKey;
 
 	private String requestFingerprint;

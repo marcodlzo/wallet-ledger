@@ -1,5 +1,6 @@
 package com.example.wallet.account;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -15,13 +16,22 @@ public class AccountService {
 	}
 
 	@Transactional
-	public Account open(String ownerName) {
-		return this.accounts.save(new Account(ownerName.strip()));
+	public Account open(UUID ownerId) {
+		return this.accounts.save(new Account(ownerId));
 	}
 
 	@Transactional(readOnly = true)
-	public Account getUserAccount(UUID accountId) {
-		return this.accounts.findByIdAndType(accountId, AccountType.USER)
+	public List<Account> listOwnedBy(UUID ownerId) {
+		return this.accounts.findByOwnerIdOrderByCreatedAt(ownerId);
+	}
+
+	/**
+	 * An account of another user is reported as missing, not as forbidden. Otherwise the
+	 * response would confirm that the account exists.
+	 */
+	@Transactional(readOnly = true)
+	public Account getOwnedBy(UUID ownerId, UUID accountId) {
+		return this.accounts.findByIdAndOwnerId(accountId, ownerId)
 			.orElseThrow(() -> new AccountNotFoundException(accountId));
 	}
 

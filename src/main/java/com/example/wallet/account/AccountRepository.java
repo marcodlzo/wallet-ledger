@@ -12,7 +12,9 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface AccountRepository extends JpaRepository<Account, UUID> {
 
-	Optional<Account> findByIdAndType(UUID id, AccountType type);
+	Optional<Account> findByIdAndOwnerId(UUID id, UUID ownerId);
+
+	List<Account> findByOwnerIdOrderByCreatedAt(UUID ownerId);
 
 	/**
 	 * Locks the rows until the transaction ends. The fixed order matters: two transfers

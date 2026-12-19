@@ -1,17 +1,15 @@
 package com.example.wallet.account;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.example.wallet.money.Money;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import com.example.wallet.security.CurrentUserId;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,23 +26,24 @@ class AccountController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	AccountResponse open(@Valid @RequestBody OpenAccountRequest request) {
-		return AccountResponse.from(this.accounts.open(request.ownerName()));
+	AccountResponse open(@CurrentUserId UUID userId) {
+		return AccountResponse.from(this.accounts.open(userId));
+	}
+
+	@GetMapping
+	List<AccountResponse> list(@CurrentUserId UUID userId) {
+		return this.accounts.listOwnedBy(userId).stream().map(AccountResponse::from).toList();
 	}
 
 	@GetMapping("/{id}")
-	AccountResponse get(@PathVariable UUID id) {
-		return AccountResponse.from(this.accounts.getUserAccount(id));
+	AccountResponse get(@CurrentUserId UUID userId, @PathVariable UUID id) {
+		return AccountResponse.from(this.accounts.getOwnedBy(userId, id));
 	}
 
-	record OpenAccountRequest(@NotBlank @Size(max = 100) String ownerName) {
-	}
-
-	record AccountResponse(UUID id, String ownerName, Money balance, Instant createdAt) {
+	record AccountResponse(UUID id, Money balance, Instant createdAt) {
 
 		static AccountResponse from(Account account) {
-			return new AccountResponse(account.getId(), account.getOwnerName(), account.getBalance(),
-					account.getCreatedAt());
+			return new AccountResponse(account.getId(), account.getBalance(), account.getCreatedAt());
 		}
 
 	}

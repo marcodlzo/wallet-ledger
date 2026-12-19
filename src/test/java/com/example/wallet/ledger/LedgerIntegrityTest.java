@@ -12,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -23,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class LedgerIntegrityTest {
 
 	@Autowired
-	MockMvcTester mvc;
+	WalletApi wallet;
 
 	@Autowired
 	JdbcClient jdbc;
@@ -35,9 +34,8 @@ class LedgerIntegrityTest {
 
 	@BeforeEach
 	void setUp() {
-		WalletApi wallet = new WalletApi(this.mvc);
-		this.ana = wallet.openAccountWith("Ana", "100.00");
-		wallet.transfer(newKey(), this.ana, wallet.openAccount("Ben"), "25.00");
+		this.ana = this.wallet.openAccountWith("Ana", "100.00");
+		this.wallet.transfer(newKey(), this.ana, this.wallet.openAccount("Ben"), "25.00");
 	}
 
 	@Test
@@ -60,8 +58,12 @@ class LedgerIntegrityTest {
 
 		assertThatThrownBy(() -> this.tx.executeWithoutResult((status) -> {
 			this.jdbc.sql("""
-					INSERT INTO ledger_transactions (id, type, amount, idempotency_key, request_fingerprint)
-					VALUES (?, 'CASH_IN', 500, ?, 'test')""").param(transactionId).param(newKey()).update();
+					INSERT INTO ledger_transactions (id, type, amount, requested_by, idempotency_key, request_fingerprint)
+					VALUES (?, 'CASH_IN', 500, ?, ?, 'test')""")
+				.param(transactionId)
+				.param(this.wallet.userId("Ana"))
+				.param(newKey())
+				.update();
 			this.jdbc.sql("""
 					INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after)
 					VALUES (?, ?, 500, 8000)""").param(transactionId).param(this.ana).update();

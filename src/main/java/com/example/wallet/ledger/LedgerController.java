@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.example.wallet.account.AccountService;
 import com.example.wallet.money.Money;
+import com.example.wallet.security.CurrentUserId;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
@@ -48,23 +49,26 @@ class LedgerController {
 
 	@PostMapping("/cash-ins")
 	@ResponseStatus(HttpStatus.CREATED)
-	Receipt cashIn(@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
+	Receipt cashIn(@CurrentUserId UUID agentId,
+			@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
 			@Valid @RequestBody CashInRequest request) {
-		return this.ledger.cashIn(idempotencyKey, request.accountId(), Money.ofPesos(request.amount()));
+		return this.ledger.cashIn(agentId, idempotencyKey, request.accountId(), Money.ofPesos(request.amount()));
 	}
 
 	@PostMapping("/transfers")
 	@ResponseStatus(HttpStatus.CREATED)
-	Receipt transfer(@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
+	Receipt transfer(@CurrentUserId UUID userId,
+			@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
 			@Valid @RequestBody TransferRequest request) {
-		return this.ledger.transfer(idempotencyKey, request.fromAccountId(), request.toAccountId(),
+		return this.ledger.transfer(userId, idempotencyKey, request.fromAccountId(), request.toAccountId(),
 				Money.ofPesos(request.amount()));
 	}
 
 	@GetMapping("/accounts/{id}/entries")
-	EntryPage entries(@PathVariable UUID id, @RequestParam(defaultValue = "0") @Min(0) int page,
+	EntryPage entries(@CurrentUserId UUID userId, @PathVariable UUID id,
+			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-		this.accounts.getUserAccount(id);
+		this.accounts.getOwnedBy(userId, id);
 		Slice<LedgerEntry> slice = this.entries.findNewestFirst(id, PageRequest.of(page, size));
 		return new EntryPage(slice.map(EntryResponse::from).getContent(), slice.hasNext());
 	}

@@ -16,11 +16,9 @@ import java.util.concurrent.Future;
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
 import com.example.wallet.money.Money;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 @IntegrationTest
 @Timeout(60)
@@ -29,24 +27,18 @@ class ConcurrentTransferTest {
 	private static final Money TEN_PESOS = new Money(1_000);
 
 	@Autowired
-	MockMvcTester mvc;
-
-	@Autowired
 	LedgerService ledger;
 
+	@Autowired
 	WalletApi wallet;
-
-	@BeforeEach
-	void setUp() {
-		this.wallet = new WalletApi(this.mvc);
-	}
 
 	@Test
 	void neverSpendsTheSameMoneyTwice() throws Exception {
 		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
 		UUID ben = this.wallet.openAccount("Ben");
 
-		List<Object> outcomes = runTogether(20, (i) -> this.ledger.transfer(newKey(), ana, ben, TEN_PESOS));
+		List<Object> outcomes = runTogether(20,
+				(i) -> this.ledger.transfer(this.wallet.userId("Ana"), newKey(), ana, ben, TEN_PESOS));
 
 		assertThat(outcomes).filteredOn(Receipt.class::isInstance).hasSize(10);
 		assertThat(outcomes).filteredOn(InsufficientFundsException.class::isInstance).hasSize(10);
@@ -59,8 +51,9 @@ class ConcurrentTransferTest {
 		UUID ana = this.wallet.openAccountWith("Ana", "1000.00");
 		UUID ben = this.wallet.openAccountWith("Ben", "1000.00");
 
-		List<Object> outcomes = runTogether(40, (i) -> (i % 2 == 0) ? this.ledger.transfer(newKey(), ana, ben, TEN_PESOS)
-				: this.ledger.transfer(newKey(), ben, ana, TEN_PESOS));
+		List<Object> outcomes = runTogether(40,
+				(i) -> (i % 2 == 0) ? this.ledger.transfer(this.wallet.userId("Ana"), newKey(), ana, ben, TEN_PESOS)
+						: this.ledger.transfer(this.wallet.userId("Ben"), newKey(), ben, ana, TEN_PESOS));
 
 		assertThat(outcomes).hasSize(40).allMatch(Receipt.class::isInstance);
 		assertThat(this.wallet.balanceOf(ana)).isEqualTo("1000.00");
@@ -73,7 +66,8 @@ class ConcurrentTransferTest {
 		UUID ben = this.wallet.openAccount("Ben");
 		String key = newKey();
 
-		List<Object> outcomes = runTogether(10, (i) -> this.ledger.transfer(key, ana, ben, TEN_PESOS));
+		List<Object> outcomes = runTogether(10,
+				(i) -> this.ledger.transfer(this.wallet.userId("Ana"), key, ana, ben, TEN_PESOS));
 
 		assertThat(outcomes).hasSize(10).allMatch(Receipt.class::isInstance);
 		assertThat(outcomes).extracting((outcome) -> ((Receipt) outcome).transactionId()).containsOnly(

@@ -10,19 +10,20 @@ import org.springframework.data.jpa.repository.Query;
 
 interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, UUID> {
 
-	Optional<LedgerTransaction> findByIdempotencyKey(String idempotencyKey);
+	Optional<LedgerTransaction> findByRequestedByAndIdempotencyKey(UUID requestedBy, String idempotencyKey);
 
 	/**
-	 * Claims the idempotency key. If another request holds the same key, PostgreSQL waits
+	 * Claims the idempotency key for this user. If another request holds it, PostgreSQL waits
 	 * for it to finish: 0 rows if it committed, 1 row if it rolled back.
 	 */
 	@Modifying
 	@Query(nativeQuery = true, value = """
-			INSERT INTO ledger_transactions (id, type, amount, idempotency_key, request_fingerprint, created_at)
-			VALUES (:id, :type, :amount, :idempotencyKey, :fingerprint, :createdAt)
-			ON CONFLICT (idempotency_key) DO NOTHING
+			INSERT INTO ledger_transactions (id, type, amount, requested_by, idempotency_key,
+			                                 request_fingerprint, created_at)
+			VALUES (:id, :type, :amount, :requestedBy, :idempotencyKey, :fingerprint, :createdAt)
+			ON CONFLICT (requested_by, idempotency_key) DO NOTHING
 			""")
-	int insertIfKeyIsNew(UUID id, String type, long amount, String idempotencyKey, String fingerprint,
-			Instant createdAt);
+	int insertIfKeyIsNew(UUID id, String type, long amount, UUID requestedBy, String idempotencyKey,
+			String fingerprint, Instant createdAt);
 
 }

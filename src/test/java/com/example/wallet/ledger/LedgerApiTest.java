@@ -8,28 +8,18 @@ import java.util.UUID;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @IntegrationTest
 class LedgerApiTest {
 
 	@Autowired
-	MockMvcTester mvc;
-
 	WalletApi wallet;
-
-	@BeforeEach
-	void setUp() {
-		this.wallet = new WalletApi(this.mvc);
-	}
 
 	@Test
 	void cashInIncreasesTheBalance() {
@@ -94,9 +84,9 @@ class LedgerApiTest {
 	void doesNotExposeInternalAccounts() {
 		UUID ana = this.wallet.openAccount("Ana");
 
-		assertThat(this.wallet.transfer(newKey(), LedgerService.CASH_IN_ACCOUNT, ana, "10.00"))
+		assertThat(this.wallet.transferAs("Ana", newKey(), LedgerService.CASH_IN_ACCOUNT, ana, "10.00"))
 			.hasStatus(HttpStatus.NOT_FOUND);
-		assertThat(this.mvc.get().uri("/api/accounts/{id}", LedgerService.CASH_IN_ACCOUNT))
+		assertThat(this.wallet.getAs("Ana", "/api/accounts/" + LedgerService.CASH_IN_ACCOUNT))
 			.hasStatus(HttpStatus.NOT_FOUND);
 	}
 
@@ -142,12 +132,42 @@ class LedgerApiTest {
 
 	@Test
 	void requiresAnIdempotencyKey() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+
+		assertThat(this.wallet.transfer(null, ana, ben, "10.00")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	void cannotSpendFromTheAccountOfAnotherUser() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+
+		assertThat(this.wallet.transferAs("Ben", newKey(), ana, ben, "10.00")).hasStatus(HttpStatus.NOT_FOUND);
+
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("100.00");
+	}
+
+	@Test
+	void onlyAnAgentCanCashIn() {
 		UUID ana = this.wallet.openAccount("Ana");
 
-		assertThat(this.mvc.post()
-			.uri("/api/cash-ins")
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"accountId\":\"%s\",\"amount\":\"10.00\"}".formatted(ana))).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(this.wallet.cashInWithToken(this.wallet.tokenOf("Ana"), newKey(), ana, "10.00"))
+			.hasStatus(HttpStatus.FORBIDDEN);
+
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("0.00");
+	}
+
+	@Test
+	void usersCanPickTheSameIdempotencyKey() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccountWith("Ben", "100.00");
+		String key = newKey();
+
+		assertThat(this.wallet.transfer(key, ana, ben, "10.00")).hasStatus(HttpStatus.CREATED);
+		assertThat(this.wallet.transfer(key, ben, ana, "40.00")).hasStatus(HttpStatus.CREATED);
+
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("130.00");
 	}
 
 	@Test
@@ -156,7 +176,7 @@ class LedgerApiTest {
 		UUID ben = this.wallet.openAccount("Ben");
 		this.wallet.transfer(newKey(), ana, ben, "30.00");
 
-		MvcTestResult entries = this.wallet.entries(ana);
+		MvcTestResult entries = this.wallet.getAs("Ana", "/api/accounts/" + ana + "/entries");
 
 		assertThat(entries).hasStatusOk();
 		assertThat(read(entries, "$.items[0].type")).isEqualTo("TRANSFER");

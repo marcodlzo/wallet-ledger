@@ -15,9 +15,10 @@ import org.springframework.context.annotation.Import;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
+@SpringBootTest(properties = { "wallet.agent.mobile-number=" + WalletApi.AGENT_MOBILE_NUMBER,
+		"wallet.agent.password=" + WalletApi.AGENT_PASSWORD })
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({ TestcontainersConfiguration.class, WalletApi.class })
 public @interface IntegrationTest {
 
 }

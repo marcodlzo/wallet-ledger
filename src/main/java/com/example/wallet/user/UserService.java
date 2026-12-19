@@ -1,0 +1,62 @@
+package com.example.wallet.user;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import com.example.wallet.user.AccessTokens.AccessToken;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+@Service
+public class UserService {
+
+	private final UserRepository users;
+
+	private final PasswordEncoder passwordEncoder;
+
+	private final AccessTokens tokens;
+
+	private final String hashForUnknownUsers;
+
+	UserService(UserRepository users, PasswordEncoder passwordEncoder, AccessTokens tokens) {
+		this.users = users;
+		this.passwordEncoder = passwordEncoder;
+		this.tokens = tokens;
+		this.hashForUnknownUsers = passwordEncoder.encode(UUID.randomUUID().toString());
+	}
+
+	/** Public registration always creates a plain user, whatever the request contains. */
+	public User register(String mobileNumber, String fullName, String password) {
+		return create(mobileNumber, fullName, password, Role.USER);
+	}
+
+	AccessToken login(String mobileNumber, String password) {
+		Optional<User> user = this.users.findByMobileNumber(mobileNumber);
+		// Always check a hash, so response time does not reveal which numbers exist.
+		String hash = user.map(User::getPasswordHash).orElse(this.hashForUnknownUsers);
+		boolean passwordMatches = this.passwordEncoder.matches(password, hash);
+		return user.filter((found) -> passwordMatches).map(this.tokens::issueTo).orElseThrow(InvalidLoginException::new);
+	}
+
+	void ensureAgentExists(String mobileNumber, String password) {
+		Optional<User> existing = this.users.findByMobileNumber(mobileNumber);
+		if (existing.isEmpty()) {
+			create(mobileNumber, "Cash-in agent", password, Role.AGENT);
+		}
+		else if (existing.get().getRole() != Role.AGENT) {
+			throw new IllegalStateException("The configured agent mobile number belongs to a normal user");
+		}
+	}
+
+	private User create(String mobileNumber, String fullName, String password, Role role) {
+		User user = new User(mobileNumber, fullName.strip(), this.passwordEncoder.encode(password), role);
+		try {
+			return this.users.saveAndFlush(user);
+		}
+		catch (DataIntegrityViolationException ex) {
+			throw new MobileNumberTakenException(ex);
+		}
+	}
+
+}
