@@ -1,7 +1,8 @@
 import { cashIn, getCashIns } from './api.js';
 import { onAction, render, show, showNotice } from './dom.js';
-import { showAmount, showDay, showMobileNumber, showTime } from './format.js';
+import { showAmount, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
+import { startReversal } from './reversal.js';
 
 export function showCounter(app, profile, navigation) {
   const view = render('counter-view', { mobileNumber: showMobileNumber(profile.mobileNumber) });
@@ -12,7 +13,11 @@ export function showCounter(app, profile, navigation) {
   async function refresh(newId) {
     try {
       const cashIns = await getCashIns();
-      list.querySelector('tbody').replaceChildren(...cashIns.map((item) => toRow(item, item.transactionId === newId)));
+      list.querySelector('tbody').replaceChildren(...cashIns.map((item) => {
+        const row = toRow(item, () => takeBack(item));
+        row.classList.toggle('is-new', item.transactionId === newId);
+        return row;
+      }));
       list.querySelector('.empty').hidden = cashIns.length > 0;
       showNotice(list, null);
     } catch {
@@ -31,6 +36,14 @@ export function showCounter(app, profile, navigation) {
     });
   }
 
+  function takeBack(item) {
+    const finish = () => {
+      serveNextCustomer();
+      refresh();
+    };
+    startReversal(desk, item, { onDone: finish, onClose: finish });
+  }
+
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
   serveNextCustomer();
@@ -38,14 +51,19 @@ export function showCounter(app, profile, navigation) {
   refresh();
 }
 
-function toRow({ customer, amount, createdAt }, isNew) {
+function toRow({ customer, amount, createdAt, reversed }, takeBack) {
   const row = render('cash-in-row', {
     day: showDay(createdAt),
     time: showTime(createdAt),
     customer,
+    status: reversed ? 'Taken back' : '',
     amount: showAmount(amount),
   });
   row.querySelector('time').dateTime = createdAt;
-  row.classList.toggle('is-new', isNew);
+  row.classList.toggle('is-reversed', reversed);
+  const button = row.querySelector('button');
+  button.hidden = reversed;
+  button.setAttribute('aria-label', `Take back ${showPesos(amount)} from ${customer}`);
+  button.addEventListener('click', takeBack);
   return row;
 }

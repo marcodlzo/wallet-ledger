@@ -228,7 +228,11 @@
   <template id="cash-in-row">
     <tr role="row">
       <td role="cell" class="entry-date"><time><span data-text="day"></span> <span data-text="time"></span></time></td>
-      <td role="cell" class="entry-details" data-text="customer"></td>
+      <td role="cell" class="entry-details">
+        <span data-text="customer"></span>
+        <span class="entry-note" data-text="status"></span>
+        <button type="button" class="link" data-action="reverse">Take back</button>
+      </td>
       <td role="cell" class="entry-amount number" data-text="amount"></td>
     </tr>
   </template>
@@ -291,6 +295,23 @@
       <div class="actions">
         <button type="button" class="primary" data-action="confirm"></button>
         <button type="button" class="secondary" data-action="back">Back</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="reversal-review">
+    <div class="slip">
+      <h2 tabindex="-1">Take back this cash-in?</h2>
+      <dl>
+        <div><dt>From</dt><dd data-text="customer"></dd></div>
+        <div><dt>Amount</dt><dd class="slip-amount" data-text="amount"></dd></div>
+        <div><dt>Date</dt><dd data-text="date"></dd></div>
+      </dl>
+      <p class="aside">The customer keeps seeing the cash-in, followed by an entry that takes it back.</p>
+      <p class="notice" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="primary" data-action="confirm"></button>
+        <button type="button" class="secondary" data-action="back">Keep it</button>
       </div>
     </div>
   </template>

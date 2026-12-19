@@ -567,6 +567,11 @@ td + td {
   font-weight: 650;
 }
 
+.is-reversed .entry-amount {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+}
+
 .is-money-in .entry-amount {
   color: var(--money-in);
 }

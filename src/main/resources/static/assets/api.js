@@ -128,6 +128,10 @@ export function lookUpRecipient(mobileNumber) {
   return request('POST', '/recipient-lookups', { mobileNumber });
 }
 
+export function reverseCashIn(transactionId, idempotencyKey) {
+  return request('POST', `/cash-ins/${transactionId}/reversal`, null, { 'Idempotency-Key': idempotencyKey });
+}
+
 /** How much this person may send per day, and how much of that is left today. */
 export function getTransferLimit() {
   return request('GET', '/transfer-limit');

@@ -151,6 +151,38 @@ class WebAppTest {
 	}
 
 	@Test
+	void theAgentTakesBackAWrongCashIn() {
+		UUID account = this.wallet.openAccountWith("Wrong Amount", "5000.00");
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		assertThat(entries().first()).containsText("Wr••• A.");
+
+		button("Take back ₱5,000.00 from Wr••• A.").click();
+		assertThat(heading("Take back this cash-in?")).isVisible();
+		button("Take back ₱5,000.00").click();
+
+		assertThat(entries().first()).containsText("Taken back");
+		assertThat(heading("Cash in for a customer")).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("0.00");
+		button("Log out").click();
+		logInAs("Wrong Amount");
+		assertThat(entries().first()).containsText("Cash-in taken back");
+	}
+
+	@Test
+	void theAgentCannotTakeBackMoneyThatWasSpent() {
+		UUID account = this.wallet.openAccountWith("Quick Spender", "700.00");
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Friend"), "1.00");
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+
+		button("Take back ₱700.00 from Qu••• S.").click();
+		button("Take back ₱700.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("The customer already spent some of this money");
+		button("Keep it").click();
+		assertThat(heading("Cash in for a customer")).isVisible();
+	}
+
+	@Test
 	void aPaymentWithALostReplyCanBeRetriedWithoutPayingTwice() {
 		UUID account = this.wallet.openAccountWith("Lost Reply", "500.00");
 		this.wallet.openAccount("Friend");

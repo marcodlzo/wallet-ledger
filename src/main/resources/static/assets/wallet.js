@@ -138,5 +138,8 @@ function describe(entry) {
   if (entry.type === 'CASH_IN') {
     return 'Cash in';
   }
+  if (entry.type === 'REVERSAL') {
+    return 'Cash-in taken back';
+  }
   return entry.amount.startsWith('-') ? `Sent to ${entry.counterparty}` : `From ${entry.counterparty}`;
 }
