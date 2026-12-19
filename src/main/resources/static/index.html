@@ -88,7 +88,10 @@
             <h1 tabindex="-1" data-text="name"></h1>
             <p class="figures" data-text="mobileNumber"></p>
           </div>
-          <button type="button" class="link" data-action="logout">Log out</button>
+          <div class="holder-actions">
+            <button type="button" class="link" data-action="security">Security</button>
+            <button type="button" class="link" data-action="logout">Log out</button>
+          </div>
         </header>
         <div class="balance">
           <p class="balance-label">Balance</p>
@@ -131,7 +134,10 @@
             <h1 tabindex="-1">Cash-in counter</h1>
             <p class="figures" data-text="mobileNumber"></p>
           </div>
-          <button type="button" class="link" data-action="logout">Log out</button>
+          <div class="holder-actions">
+            <button type="button" class="link" data-action="security">Security</button>
+            <button type="button" class="link" data-action="logout">Log out</button>
+          </div>
         </header>
         <div class="desk"></div>
       </section>
@@ -148,6 +154,36 @@
           <tbody role="rowgroup"></tbody>
         </table>
         <p class="empty"><strong>No cash-ins yet.</strong> This list starts again when you reload or log out.</p>
+      </section>
+    </div>
+  </template>
+
+  <template id="security-view">
+    <div class="book">
+      <section class="page">
+        <header class="holder">
+          <h1 tabindex="-1">Security</h1>
+          <button type="button" class="link" data-action="home">Back to wallet</button>
+        </header>
+        <h2 class="section-title">Change your password</h2>
+        <p class="notice" role="alert" hidden></p>
+        <p class="confirmation" role="status"></p>
+        <form method="post" novalidate>
+          <div class="field">
+            <label for="currentPassword">Current password</label>
+            <input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password" maxlength="64" aria-describedby="currentPassword-error">
+            <p class="field-error" id="currentPassword-error"></p>
+          </div>
+          <div class="field">
+            <label for="newPassword">New password</label>
+            <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" maxlength="64" aria-describedby="newPassword-hint newPassword-error">
+            <p class="field-hint" id="newPassword-hint">At least 12 characters. All your other devices will be logged out.</p>
+            <p class="field-error" id="newPassword-error"></p>
+          </div>
+          <button class="primary">Change password</button>
+        </form>
+      </section>
+      <section class="page page-entries">
       </section>
     </div>
   </template>

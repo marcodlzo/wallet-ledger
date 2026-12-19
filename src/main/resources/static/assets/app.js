@@ -2,9 +2,16 @@ import { NoReplyError, getProfile, isLoggedIn, logOut } from './api.js';
 import { showCounter } from './counter.js';
 import { onAction, render, show } from './dom.js';
 import { showLogin } from './login.js';
+import { showSecurity } from './security.js';
 import { showWallet } from './wallet.js';
 
 const app = document.getElementById('app');
+
+const navigation = {
+  goHome: start,
+  goToSecurity: () => showSecurity(app, navigation),
+  logOut: leave,
+};
 
 async function start() {
   if (!isLoggedIn()) {
@@ -14,7 +21,7 @@ async function start() {
   try {
     const profile = await getProfile();
     const showHome = profile.role === 'AGENT' ? showCounter : showWallet;
-    await showHome(app, profile, leave);
+    await showHome(app, profile, navigation);
   } catch (error) {
     if (error instanceof NoReplyError) {
       showOffline();

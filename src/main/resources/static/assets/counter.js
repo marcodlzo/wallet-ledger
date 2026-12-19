@@ -3,7 +3,7 @@ import { onAction, render, show } from './dom.js';
 import { showAmount, showDay, showMobileNumber, showTime } from './format.js';
 import { startPayment } from './payment.js';
 
-export function showCounter(app, profile, onLogOut) {
+export function showCounter(app, profile, navigation) {
   const view = render('counter-view', { mobileNumber: showMobileNumber(profile.mobileNumber) });
   const desk = view.querySelector('.desk');
 
@@ -32,7 +32,8 @@ export function showCounter(app, profile, onLogOut) {
     });
   }
 
-  onAction(view, 'logout', onLogOut);
+  onAction(view, 'security', navigation.goToSecurity);
+  onAction(view, 'logout', navigation.logOut);
   serveNextCustomer();
   show(app, view);
 }

@@ -367,8 +367,25 @@ form > .primary,
   min-width: 0;
 }
 
-.holder .link {
+.holder > .link,
+.holder-actions {
   flex: none;
+}
+
+.holder-actions {
+  display: flex;
+  gap: 1rem;
+}
+
+.section-title {
+  margin-top: 2rem;
+}
+
+.confirmation:not(:empty) {
+  margin-top: 1.25rem;
+  padding: 0.75rem 0.9rem;
+  border-left: 4px solid var(--money-in);
+  background: #e1f0e6;
 }
 
 .balance {

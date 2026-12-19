@@ -86,6 +86,10 @@ export function getProfile() {
   return request('GET', '/me');
 }
 
+export function changePassword(currentPassword, newPassword) {
+  return request('POST', '/me/password', { currentPassword, newPassword });
+}
+
 /** The first account is the one that receives payments sent to the mobile number. */
 export async function getOrOpenAccount() {
   const [first] = await request('GET', '/accounts');

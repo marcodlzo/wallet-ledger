@@ -279,6 +279,28 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerChangesTheirPassword() {
+		this.wallet.openAccount("Careful");
+		logInAs("Careful");
+		button("Security").click();
+		Locator current = this.page.getByLabel("Current password");
+		Locator replacement = this.page.getByLabel("New password");
+		current.fill("not-the-password");
+		replacement.fill("a-brand-new-password");
+		button("Change password").click();
+		assertThat(current).hasAccessibleDescription("This is not your current password.");
+
+		current.fill(WalletApi.PASSWORD);
+		button("Change password").click();
+		assertThat(this.page.getByText("Your password is changed")).isVisible();
+
+		button("Back to wallet").click();
+		button("Log out").click();
+		logIn(this.wallet.mobileNumberOf("Careful"), "a-brand-new-password");
+		assertThat(heading("Careful")).isVisible();
+	}
+
+	@Test
 	void anExpiredLoginReturnsToTheLoginPage() {
 		this.wallet.openAccountWith("Expired", "100.00");
 		logInAs("Expired");

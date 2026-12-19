@@ -5,7 +5,7 @@ import { startPayment } from './payment.js';
 
 const PAGE_SIZE = 20;
 
-export async function showWallet(app, profile, onLogOut) {
+export async function showWallet(app, profile, navigation) {
   let account = await getOrOpenAccount();
   const view = render('wallet-view', {
     name: profile.fullName,
@@ -67,7 +67,8 @@ export async function showWallet(app, profile, onLogOut) {
     refresh();
   }
 
-  onAction(view, 'logout', onLogOut);
+  onAction(view, 'security', navigation.goToSecurity);
+  onAction(view, 'logout', navigation.logOut);
   onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, refresh));
   onAction(view, 'older', () => whileBusy(older, () => load(loadOlderEntries)));
   onAction(view, 'send', () => startPayment(desk, {
