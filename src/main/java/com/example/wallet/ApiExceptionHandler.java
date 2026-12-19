@@ -5,11 +5,14 @@ import com.example.wallet.account.RecipientNotFoundException;
 import com.example.wallet.ledger.IdempotencyKeyReusedException;
 import com.example.wallet.ledger.InsufficientFundsException;
 import com.example.wallet.ledger.SameAccountTransferException;
+import com.example.wallet.ratelimit.RateLimitedException;
 import com.example.wallet.user.InvalidLoginException;
 import com.example.wallet.user.MobileNumberTakenException;
 import com.example.wallet.user.WrongPasswordException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -56,6 +59,13 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(WrongPasswordException ex) {
 		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Wrong password", ex);
+	}
+
+	@ExceptionHandler
+	ResponseEntity<ProblemDetail> handle(RateLimitedException ex) {
+		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+			.header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, ex.getRetryAfter().toSeconds())))
+			.body(problem(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts", ex));
 	}
 
 	private static ProblemDetail problem(HttpStatus status, String title, RuntimeException ex) {

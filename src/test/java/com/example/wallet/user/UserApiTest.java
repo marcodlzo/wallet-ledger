@@ -75,6 +75,32 @@ class UserApiTest {
 	}
 
 	@Test
+	void locksANumberAfterFiveWrongPasswords() {
+		String mobileNumber = newMobileNumber();
+		this.wallet.register(mobileNumber, "Dina Santos", PASSWORD);
+		for (int i = 0; i < 5; i++) {
+			assertThat(this.wallet.login(mobileNumber, "not-the-password")).hasStatus(HttpStatus.UNAUTHORIZED);
+		}
+
+		MvcTestResult locked = this.wallet.login(mobileNumber, PASSWORD);
+
+		assertThat(locked).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(Integer.parseInt(locked.getResponse().getHeader("Retry-After"))).isBetween(890, 900);
+	}
+
+	@Test
+	void aCorrectPasswordClearsEarlierMistakes() {
+		String mobileNumber = newMobileNumber();
+		this.wallet.register(mobileNumber, "Dina Santos", PASSWORD);
+
+		for (int i = 0; i < 3; i++) {
+			this.wallet.login(mobileNumber, "not-the-password");
+			this.wallet.login(mobileNumber, "not-the-password");
+			assertThat(this.wallet.login(mobileNumber, PASSWORD)).hasStatusOk();
+		}
+	}
+
+	@Test
 	void aUserCanReadTheirOwnProfile() {
 		MvcTestResult profile = this.wallet.getAs("Ana", "/api/me");
 
