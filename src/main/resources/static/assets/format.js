@@ -51,6 +51,17 @@ export function showMobileNumber(mobileNumber) {
   return mobileNumber.replace(/^\+63(\d{3})(\d{3})(\d{4})$/, '0$1 $2 $3');
 }
 
+/** Turns a browser's long self-description into, for example, "Chrome on Windows". */
+export function showDevice(userAgent) {
+  const find = (names) => names.find(([pattern]) => pattern.test(userAgent))?.[1];
+  // Most browsers also claim to be Chrome or Safari, so the order matters.
+  const browser = find([[/Edg/, 'Edge'], [/OPR\//, 'Opera'], [/SamsungBrowser/, 'Samsung Internet'],
+    [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']]);
+  const system = find([[/Android/, 'Android'], [/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Windows/, 'Windows'],
+    [/Mac OS X/, 'Mac'], [/Linux/, 'Linux']]);
+  return browser && system ? `${browser} on ${system}` : browser ?? system ?? 'Unknown device';
+}
+
 // The ledger is Philippine, so dates do not depend on where the phone is.
 const timeZone = 'Asia/Manila';
 const dayFormat = new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: 'short', year: 'numeric' });

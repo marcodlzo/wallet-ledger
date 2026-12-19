@@ -556,6 +556,22 @@ td + td {
   color: var(--ink-soft);
 }
 
+.devices {
+  margin-top: 1rem;
+  padding: 0;
+  border-top: 2px solid var(--ink);
+  list-style: none;
+}
+
+.devices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--paper-line);
+}
+
 /* A new entry appears the way a passbook printer writes it: left to right, in steps. */
 .is-new {
   animation: print 600ms steps(24, end) backwards;

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 import com.microsoft.playwright.Browser;
@@ -298,6 +299,22 @@ class WebAppTest {
 		button("Log out").click();
 		logIn(this.wallet.mobileNumberOf("Careful"), "a-brand-new-password");
 		assertThat(heading("Careful")).isVisible();
+	}
+
+	@Test
+	void aCustomerLogsOutALostPhone() {
+		this.wallet.openAccount("Lost Phone");
+		String lostPhone = this.wallet.tokenOf("Lost Phone");
+		logInAs("Lost Phone");
+		button("Security").click();
+		Locator devices = this.page.getByRole(AriaRole.LISTITEM);
+		assertThat(devices).hasCount(2);
+		assertThat(devices.first()).containsText(Pattern.compile("Chrome on .+ \\(this device\\)|Edge on .+ \\(this device\\)"));
+
+		button("Log out Unknown device").click();
+
+		assertThat(devices).hasCount(1);
+		assertThat(this.wallet.getWithToken(lostPhone, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
 	@Test

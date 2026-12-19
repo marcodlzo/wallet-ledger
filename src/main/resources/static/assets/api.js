@@ -90,6 +90,14 @@ export function changePassword(currentPassword, newPassword) {
   return request('POST', '/me/password', { currentPassword, newPassword });
 }
 
+export function getSessions() {
+  return request('GET', '/sessions');
+}
+
+export function closeSession(id) {
+  return request('DELETE', `/sessions/${id}`);
+}
+
 /** The first account is the one that receives payments sent to the mobile number. */
 export async function getOrOpenAccount() {
   const [first] = await request('GET', '/accounts');

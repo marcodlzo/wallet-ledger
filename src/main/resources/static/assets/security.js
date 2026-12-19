@@ -1,12 +1,39 @@
-import { changePassword } from './api.js';
-import { onAction, render, show, showFieldErrors, showNotice } from './dom.js';
+import { changePassword, closeSession, getSessions } from './api.js';
+import { onAction, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import { onSubmit } from './form.js';
+import { showDay, showDevice, showTime } from './format.js';
 
 export function showSecurity(app, { goHome }) {
   const view = render('security-view');
   onAction(view, 'home', goHome);
   watchPasswordForm(view);
   show(app, view);
+  showDevices(view);
+}
+
+async function showDevices(view) {
+  try {
+    const sessions = await getSessions();
+    view.querySelector('.devices').replaceChildren(...sessions.map((session) => toRow(view, session)));
+  } catch {
+    showNotice(view, 'Can’t load your devices. Check your connection.');
+  }
+}
+
+function toRow(view, { id, device, createdAt, current }) {
+  const name = showDevice(device);
+  const row = render('device-row', {
+    device: current ? `${name} (this device)` : name,
+    since: `Since ${showDay(createdAt)}, ${showTime(createdAt)}`,
+  });
+  const close = row.querySelector('button');
+  close.setAttribute('aria-label', `Log out ${name}`);
+  close.hidden = current;
+  close.addEventListener('click', () => whileBusy(close, async () => {
+    await closeSession(id).catch((error) => showNotice(view, error.message));
+    await showDevices(view);
+  }));
+  return row;
 }
 
 function watchPasswordForm(view) {
@@ -22,6 +49,7 @@ function watchPasswordForm(view) {
     async send({ currentPassword, newPassword }) {
       await changePassword(currentPassword, newPassword);
       view.querySelector('form').reset();
+      showDevices(view);
       confirmation.textContent = 'Your password is changed. Your other devices are logged out.';
     },
     onRefused(error) {
