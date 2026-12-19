@@ -247,6 +247,13 @@ label {
   font-variant-numeric: tabular-nums;
 }
 
+/* The arrow of the browser touches the edge and can't be moved. */
+select {
+  padding-right: 2.5rem;
+  background: #fff url("chevron.svg") no-repeat right 0.9rem center / 1rem;
+  appearance: none;
+}
+
 input::placeholder {
   color: #62756a;
 }
