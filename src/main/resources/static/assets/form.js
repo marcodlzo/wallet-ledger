@@ -10,6 +10,7 @@ import { showFieldErrors, showNotice, whileBusy } from './dom.js';
  */
 export function onSubmit(view, { check, send, onRefused }) {
   const form = view.querySelector('form');
+  form.querySelectorAll('.show-password').forEach(watchShowButton);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     whileBusy(form.querySelector('.primary'), async () => {
@@ -30,5 +31,16 @@ export function onSubmit(view, { check, send, onRefused }) {
         }
       }
     });
+  });
+}
+
+/** People choose longer passwords when they can check what they typed. */
+function watchShowButton(button) {
+  const input = button.closest('.field').querySelector('input');
+  button.addEventListener('click', () => {
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    button.textContent = visible ? 'Hide' : 'Show';
+    button.setAttribute('aria-pressed', visible);
   });
 }

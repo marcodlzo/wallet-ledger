@@ -225,6 +225,11 @@ label {
   font-weight: 600;
 }
 
+.label-row {
+  display: flex;
+  justify-content: space-between;
+}
+
 input {
   width: 100%;
   padding: 0.7rem 0.8rem;

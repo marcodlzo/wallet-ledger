@@ -253,6 +253,17 @@ class WebAppTest {
 	}
 
 	@Test
+	void aTypedPasswordCanBeShown() {
+		password().fill("correct-horse");
+		assertThat(password()).hasAttribute("type", "password");
+
+		button("Show password").click();
+
+		assertThat(password()).hasAttribute("type", "text");
+		assertThat(password()).hasValue("correct-horse");
+	}
+
+	@Test
 	void saysHowLongToWaitAfterTooManyWrongPasswords() {
 		for (int i = 0; i < 5; i++) {
 			this.wallet.login(this.wallet.mobileNumberOf("Locked Out"), "not-the-password");
@@ -284,8 +295,8 @@ class WebAppTest {
 		this.wallet.openAccount("Careful");
 		logInAs("Careful");
 		button("Security").click();
-		Locator current = this.page.getByLabel("Current password");
-		Locator replacement = this.page.getByLabel("New password");
+		Locator current = field("Current password");
+		Locator replacement = field("New password");
 		current.fill("not-the-password");
 		replacement.fill("a-brand-new-password");
 		button("Change password").click();
@@ -401,7 +412,11 @@ class WebAppTest {
 	}
 
 	private Locator password() {
-		return this.page.getByLabel("Password", new Page.GetByLabelOptions().setExact(true));
+		return field("Password");
+	}
+
+	private Locator field(String label) {
+		return this.page.getByLabel(label, new Page.GetByLabelOptions().setExact(true));
 	}
 
 	private Locator button(String name) {
