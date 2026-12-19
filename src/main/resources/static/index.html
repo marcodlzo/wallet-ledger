@@ -94,7 +94,7 @@
             <h1 tabindex="-1" data-text="name"></h1>
             <p class="figures" data-text="mobileNumber"></p>
           </div>
-          <div class="holder-actions">
+          <div class="header-actions">
             <button type="button" class="link" data-action="security">Security</button>
             <button type="button" class="link" data-action="logout">Log out</button>
           </div>
@@ -112,7 +112,10 @@
       <section class="page page-entries">
         <header class="entries-header">
           <h2>Entries</h2>
-          <button type="button" class="link" data-action="refresh">Refresh</button>
+          <div class="header-actions">
+            <button type="button" class="link" data-action="statement">Statement</button>
+            <button type="button" class="link" data-action="refresh">Refresh</button>
+          </div>
         </header>
         <!-- Explicit roles, because small screens lay the rows out as a grid. -->
         <table role="table">
@@ -140,7 +143,7 @@
             <h1 tabindex="-1">Cash-in counter</h1>
             <p class="figures" data-text="mobileNumber"></p>
           </div>
-          <div class="holder-actions">
+          <div class="header-actions">
             <button type="button" class="link" data-action="security">Security</button>
             <button type="button" class="link" data-action="logout">Log out</button>
           </div>
@@ -219,6 +222,24 @@
       <td role="cell" class="entry-amount number" data-text="amount"></td>
       <td role="cell" class="entry-balance number" data-text="balance"></td>
     </tr>
+  </template>
+
+  <template id="statement-form">
+    <div class="slip">
+      <h2 tabindex="-1">Download a statement</h2>
+      <p class="aside">All entries of one month, in a file for Excel or Google Sheets.</p>
+      <p class="notice" role="alert" hidden></p>
+      <form method="post" novalidate>
+        <div class="field">
+          <label for="month">Month</label>
+          <select id="month" name="month"></select>
+        </div>
+        <div class="actions">
+          <button class="primary">Download</button>
+          <button type="button" class="secondary" data-action="close">Close</button>
+        </div>
+      </form>
+    </div>
   </template>
 
   <template id="payment-details">

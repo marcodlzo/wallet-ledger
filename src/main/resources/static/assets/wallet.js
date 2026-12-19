@@ -4,6 +4,7 @@ import {
 import { onAction, render, show, showNotice, whileBusy } from './dom.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
+import { startStatement } from './statement.js';
 
 const PAGE_SIZE = 20;
 
@@ -63,7 +64,7 @@ export async function showWallet(app, profile, navigation) {
 
   const refresh = () => load(() => Promise.all([refreshBalance(), refreshEntries()]));
 
-  function closePayment() {
+  function clearDesk() {
     desk.replaceChildren(...deskAtRest);
     deskAtRest[0].focus();
     refresh();
@@ -71,6 +72,7 @@ export async function showWallet(app, profile, navigation) {
 
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
+  onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
   onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, refresh));
   onAction(view, 'older', () => whileBusy(older, () => load(loadOlderEntries)));
   onAction(view, 'send', () => startPayment(desk, {
@@ -96,7 +98,7 @@ export async function showWallet(app, profile, navigation) {
     post: ({ accountId, amount, note }, key) => transfer(
       { fromAccountId: account.id, toAccountId: accountId, amount, note }, key),
     onPosted: refresh,
-    onClose: closePayment,
+    onClose: clearDesk,
   }));
 
   // Money can arrive while the page is in the background.

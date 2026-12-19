@@ -3,6 +3,10 @@ package com.example.wallet;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +18,7 @@ import java.util.stream.IntStream;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
@@ -408,6 +413,20 @@ class WebAppTest {
 			.mapToObj((peso) -> "+" + peso + ".00")
 			.toArray(String[]::new);
 		assertThat(this.page.locator(".entry-amount")).hasText(newestFirst);
+	}
+
+	@Test
+	void downloadsTheStatementOfAMonth() throws IOException {
+		this.wallet.openAccountWith("Bookkeeper", "100.00");
+		String thisMonth = YearMonth.now(ZoneId.of("Asia/Manila")).toString();
+		logInAs("Bookkeeper");
+		button("Statement").click();
+		assertThat(this.page.getByLabel("Month")).hasValue(thisMonth);
+
+		Download download = this.page.waitForDownload(() -> button("Download").click());
+
+		assertThat(download.suggestedFilename()).isEqualTo("wallet-statement-" + thisMonth + ".csv");
+		assertThat(Files.readString(download.path())).startsWith("\uFEFFDate,").contains(",Cash in,,100.00,100.00,");
 	}
 
 	@Test

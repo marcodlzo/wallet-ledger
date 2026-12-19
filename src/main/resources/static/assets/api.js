@@ -35,7 +35,12 @@ export function logOut() {
   forgetToken();
 }
 
-async function request(method, path, body, headers = {}) {
+async function request(...details) {
+  const text = await send(...details);
+  return text ? JSON.parse(text) : null;
+}
+
+async function send(method, path, body, headers = {}) {
   const token = sessionStorage.getItem(TOKEN);
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
@@ -62,7 +67,7 @@ async function request(method, path, body, headers = {}) {
   if (!response.ok) {
     throw new RefusedError(response.status, readProblem(text), Number(response.headers.get('Retry-After')));
   }
-  return text ? JSON.parse(text) : null;
+  return text;
 }
 
 function readProblem(text) {
@@ -110,6 +115,13 @@ export function getAccount(id) {
 
 export function getEntries(accountId, page, size) {
   return request('GET', `/accounts/${accountId}/entries?page=${page}&size=${size}`);
+}
+
+/** @param month for example 2026-12 */
+export async function getStatement(accountId, month) {
+  const text = await send('GET', `/accounts/${accountId}/statement?month=${month}`);
+  // Reading the text drops the byte order mark, which Excel needs to show names and notes correctly.
+  return new Blob(['\uFEFF', text], { type: 'text/csv' });
 }
 
 export function lookUpRecipient(mobileNumber) {

@@ -74,3 +74,21 @@ export function showDay(instant) {
 export function showTime(instant) {
   return timeFormat.format(new Date(instant));
 }
+
+const monthFormat = new Intl.DateTimeFormat('en-GB', { timeZone, month: 'long', year: 'numeric' });
+const yearMonthFormat = new Intl.DateTimeFormat('en-US', { timeZone, month: 'numeric', year: 'numeric' });
+
+/** Every month from this one back to the month of the instant, for example { name: 'July 2026', value: '2026-07' }. */
+export function monthsSince(instant) {
+  const [firstMonth, firstYear] = yearMonthFormat.format(new Date(instant)).split('/').map(Number);
+  let [month, year] = yearMonthFormat.format(new Date()).split('/').map(Number);
+  const months = [];
+  do {
+    months.push({
+      name: monthFormat.format(Date.UTC(year, month - 1, 15)),
+      value: `${year}-${String(month).padStart(2, '0')}`,
+    });
+    [month, year] = month === 1 ? [12, year - 1] : [month - 1, year];
+  } while (year > firstYear || (year === firstYear && month >= firstMonth));
+  return months;
+}

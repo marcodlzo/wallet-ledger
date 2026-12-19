@@ -235,7 +235,7 @@ label {
   justify-content: space-between;
 }
 
-input {
+:is(input, select) {
   width: 100%;
   padding: 0.7rem 0.8rem;
   border: 1px solid #7d9387;
@@ -358,7 +358,7 @@ form > .primary,
   text-decoration-thickness: 2px;
 }
 
-:is(button, input):focus-visible {
+:is(button, input, select):focus-visible {
   outline: 3px solid #d38a00;
   outline-offset: 2px;
 }
@@ -378,11 +378,11 @@ form > .primary,
 }
 
 .holder > .link,
-.holder-actions {
+.header-actions {
   flex: none;
 }
 
-.holder-actions {
+.header-actions {
   display: flex;
   gap: 1rem;
 }
