@@ -34,15 +34,16 @@ public class LedgerService {
 
 	@Transactional
 	public Receipt cashIn(UUID agentId, String idempotencyKey, UUID accountId, Money amount) {
-		return post(TransactionType.CASH_IN, agentId, idempotencyKey, CASH_IN_ACCOUNT, accountId, amount);
+		return post(TransactionType.CASH_IN, agentId, idempotencyKey, CASH_IN_ACCOUNT, accountId, amount, null);
 	}
 
+	/** @param note shown to both people, or null */
 	@Transactional
-	public Receipt transfer(UUID userId, String idempotencyKey, UUID from, UUID to, Money amount) {
+	public Receipt transfer(UUID userId, String idempotencyKey, UUID from, UUID to, Money amount, String note) {
 		if (from.equals(to)) {
 			throw new SameAccountTransferException();
 		}
-		return post(TransactionType.TRANSFER, userId, idempotencyKey, from, to, amount);
+		return post(TransactionType.TRANSFER, userId, idempotencyKey, from, to, amount, note);
 	}
 
 	/**
@@ -50,13 +51,14 @@ public class LedgerService {
 	 * idempotency key is rolled back too, so the client can retry with the same key.
 	 */
 	private Receipt post(TransactionType type, UUID requestedBy, String idempotencyKey, UUID from, UUID to,
-			Money amount) {
+			Money amount, String note) {
 		UUID transactionId = UUID.randomUUID();
 		Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-		String fingerprint = "%s:%s:%s:%d".formatted(type, from, to, amount.centavos());
+		String fingerprint = "%s:%s:%s:%d".formatted(type, from, to, amount.centavos())
+				+ ((note != null) ? ":" + note : "");
 
 		int inserted = this.transactions.insertIfKeyIsNew(transactionId, type.name(), amount.centavos(),
-				requestedBy, idempotencyKey, fingerprint, createdAt);
+				requestedBy, idempotencyKey, fingerprint, note, createdAt);
 		if (inserted == 0) {
 			return replay(requestedBy, idempotencyKey, fingerprint);
 		}

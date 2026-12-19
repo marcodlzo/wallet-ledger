@@ -200,6 +200,42 @@ class LedgerApiTest {
 	}
 
 	@Test
+	void bothPeopleSeeTheNoteOfATransfer() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+
+		this.wallet.transferWithNote(newKey(), ana, ben, "30.00", "  Para sa tanghalian ☕ ");
+
+		assertThat(read(this.wallet.getAs("Ana", "/api/accounts/" + ana + "/entries"), "$.items[0].note"))
+			.isEqualTo("Para sa tanghalian ☕");
+		assertThat(read(this.wallet.getAs("Ben", "/api/accounts/" + ben + "/entries"), "$.items[0].note"))
+			.isEqualTo("Para sa tanghalian ☕");
+	}
+
+	@Test
+	void rejectsANoteThatIsTooLong() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+
+		assertThat(this.wallet.transferWithNote(newKey(), ana, ben, "30.00", "x".repeat(101)))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(this.wallet.transferWithNote(newKey(), ana, ben, "30.00", "x".repeat(100)))
+			.hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void theSameKeyWithAnotherNoteIsADifferentRequest() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+		String key = newKey();
+		this.wallet.transferWithNote(key, ana, ben, "30.00", "Lunch");
+
+		assertThat(this.wallet.transferWithNote(key, ana, ben, "30.00", "Dinner"))
+			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(this.wallet.transferWithNote(key, ana, ben, "30.00", "Lunch")).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
 	void aCashInHasNoCounterparty() {
 		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
 

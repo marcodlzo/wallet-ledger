@@ -106,6 +106,12 @@ public final class WalletApi {
 		return transferAs(this.accountOwners.get(from), idempotencyKey, from, to, amount);
 	}
 
+	public MvcTestResult transferWithNote(String idempotencyKey, UUID from, UUID to, String amount, String note) {
+		return postJson("/api/transfers", tokenOf(this.accountOwners.get(from)), idempotencyKey,
+				"{\"fromAccountId\":\"%s\",\"toAccountId\":\"%s\",\"amount\":\"%s\",\"note\":\"%s\"}".formatted(from,
+						to, amount, note));
+	}
+
 	public MvcTestResult transferAs(String person, String idempotencyKey, UUID from, UUID to, String amount) {
 		return postJson("/api/transfers", tokenOf(person), idempotencyKey,
 				"{\"fromAccountId\":\"%s\",\"toAccountId\":\"%s\",\"amount\":\"%s\"}".formatted(from, to, amount));

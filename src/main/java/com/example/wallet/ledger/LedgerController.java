@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.PageRequest;
@@ -63,8 +64,9 @@ class LedgerController {
 	Receipt transfer(@CurrentUserId UUID userId,
 			@RequestHeader(IDEMPOTENCY_KEY) @NotBlank @Size(max = 100) String idempotencyKey,
 			@Valid @RequestBody TransferRequest request) {
+		String note = (request.note() == null || request.note().isBlank()) ? null : request.note().strip();
 		return this.ledger.transfer(userId, idempotencyKey, request.fromAccountId(), request.toAccountId(),
-				Money.ofPesos(request.amount()));
+				Money.ofPesos(request.amount()), note);
 	}
 
 	@GetMapping("/accounts/{id}/entries")
@@ -85,20 +87,21 @@ class LedgerController {
 	}
 
 	record TransferRequest(@NotNull UUID fromAccountId, @NotNull UUID toAccountId,
-			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount) {
+			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
+			@Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*") String note) {
 	}
 
 	record EntryPage(List<EntryResponse> items, boolean hasNext) {
 	}
 
 	/** @param counterparty masked name of the other person, or null for a cash-in */
-	record EntryResponse(UUID transactionId, TransactionType type, String counterparty, Money amount,
+	record EntryResponse(UUID transactionId, TransactionType type, String counterparty, String note, Money amount,
 			Money balanceAfter, Instant createdAt) {
 
 		static EntryResponse from(LedgerEntry entry, Map<UUID, String> names) {
 			LedgerTransaction transaction = entry.getTransaction();
 			return new EntryResponse(transaction.getId(), transaction.getType(), names.get(transaction.getId()),
-					entry.getAmount(), entry.getBalanceAfter(), transaction.getCreatedAt());
+					transaction.getNote(), entry.getAmount(), entry.getBalanceAfter(), transaction.getCreatedAt());
 		}
 
 	}

@@ -19,11 +19,11 @@ interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, U
 	@Modifying
 	@Query(nativeQuery = true, value = """
 			INSERT INTO ledger_transactions (id, type, amount, requested_by, idempotency_key,
-			                                 request_fingerprint, created_at)
-			VALUES (:id, :type, :amount, :requestedBy, :idempotencyKey, :fingerprint, :createdAt)
+			                                 request_fingerprint, note, created_at)
+			VALUES (:id, :type, :amount, :requestedBy, :idempotencyKey, :fingerprint, :note, :createdAt)
 			ON CONFLICT (requested_by, idempotency_key) DO NOTHING
 			""")
 	int insertIfKeyIsNew(UUID id, String type, long amount, UUID requestedBy, String idempotencyKey,
-			String fingerprint, Instant createdAt);
+			String fingerprint, String note, Instant createdAt);
 
 }

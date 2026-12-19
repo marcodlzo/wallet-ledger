@@ -31,6 +31,8 @@ class LedgerTransaction {
 
 	private String requestFingerprint;
 
+	private String note;
+
 	private Instant createdAt;
 
 	protected LedgerTransaction() {
@@ -50,6 +52,10 @@ class LedgerTransaction {
 
 	TransactionType getType() {
 		return this.type;
+	}
+
+	String getNote() {
+		return this.note;
 	}
 
 	Instant getCreatedAt() {

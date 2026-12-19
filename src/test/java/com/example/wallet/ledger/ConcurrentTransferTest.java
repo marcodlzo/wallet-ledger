@@ -38,7 +38,7 @@ class ConcurrentTransferTest {
 		UUID ben = this.wallet.openAccount("Ben");
 
 		List<Object> outcomes = runTogether(20,
-				(i) -> this.ledger.transfer(this.wallet.userId("Ana"), newKey(), ana, ben, TEN_PESOS));
+				(i) -> this.ledger.transfer(this.wallet.userId("Ana"), newKey(), ana, ben, TEN_PESOS, null));
 
 		assertThat(outcomes).filteredOn(Receipt.class::isInstance).hasSize(10);
 		assertThat(outcomes).filteredOn(InsufficientFundsException.class::isInstance).hasSize(10);
@@ -52,8 +52,8 @@ class ConcurrentTransferTest {
 		UUID ben = this.wallet.openAccountWith("Ben", "1000.00");
 
 		List<Object> outcomes = runTogether(40,
-				(i) -> (i % 2 == 0) ? this.ledger.transfer(this.wallet.userId("Ana"), newKey(), ana, ben, TEN_PESOS)
-						: this.ledger.transfer(this.wallet.userId("Ben"), newKey(), ben, ana, TEN_PESOS));
+				(i) -> (i % 2 == 0) ? this.ledger.transfer(this.wallet.userId("Ana"), newKey(), ana, ben, TEN_PESOS, null)
+						: this.ledger.transfer(this.wallet.userId("Ben"), newKey(), ben, ana, TEN_PESOS, null));
 
 		assertThat(outcomes).hasSize(40).allMatch(Receipt.class::isInstance);
 		assertThat(this.wallet.balanceOf(ana)).isEqualTo("1000.00");
@@ -67,7 +67,7 @@ class ConcurrentTransferTest {
 		String key = newKey();
 
 		List<Object> outcomes = runTogether(10,
-				(i) -> this.ledger.transfer(this.wallet.userId("Ana"), key, ana, ben, TEN_PESOS));
+				(i) -> this.ledger.transfer(this.wallet.userId("Ana"), key, ana, ben, TEN_PESOS, null));
 
 		assertThat(outcomes).hasSize(10).allMatch(Receipt.class::isInstance);
 		assertThat(outcomes).extracting((outcome) -> ((Receipt) outcome).transactionId()).containsOnly(
