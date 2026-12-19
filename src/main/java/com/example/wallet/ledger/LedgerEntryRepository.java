@@ -37,6 +37,16 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 			""")
 	List<StatementLine> findOldestFirst(UUID accountId, Instant start, Instant end);
 
+	/** Everyone this user sent money to, starting with the last one. */
+	@Query("""
+			select u
+			from LedgerEntry e join e.transaction t join Account a on a.id = e.accountId join User u on u.id = a.ownerId
+			where t.requestedBy = :userId and t.type = TRANSFER and u.id <> :userId
+			group by u
+			order by max(t.createdAt) desc
+			""")
+	List<User> findRecentRecipients(UUID userId, Limit limit);
+
 	@Query("select e.accountId from LedgerEntry e where e.transaction.id = :transactionId and e.amount > 0")
 	UUID findReceivingAccount(UUID transactionId);
 

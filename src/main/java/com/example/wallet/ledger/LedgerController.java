@@ -11,6 +11,7 @@ import com.example.wallet.account.AccountService;
 import com.example.wallet.ledger.LedgerEntryRepository.Counterparty;
 import com.example.wallet.money.Money;
 import com.example.wallet.security.CurrentUserId;
+import com.example.wallet.user.User;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
@@ -20,6 +21,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.http.HttpStatus;
@@ -36,6 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api")
 class LedgerController {
+
+	private static final Limit RECENT = Limit.of(5);
 
 	private final LedgerService ledger;
 
@@ -68,6 +72,11 @@ class LedgerController {
 		return this.dailyLimit.statusOf(userId, Instant.now());
 	}
 
+	@GetMapping("/recent-recipients")
+	List<RecipientResponse> recentRecipients(@CurrentUserId UUID userId) {
+		return this.entries.findRecentRecipients(userId, RECENT).stream().map(RecipientResponse::from).toList();
+	}
+
 	@GetMapping("/accounts/{id}/entries")
 	EntryPage entries(@CurrentUserId UUID userId, @PathVariable UUID id,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
@@ -84,6 +93,15 @@ class LedgerController {
 	record TransferRequest(@NotNull UUID fromAccountId, @NotNull UUID toAccountId,
 			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
 			@Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*") String note) {
+	}
+
+	/** The number is not a secret here: the user had to enter it to send the money. */
+	record RecipientResponse(String name, String mobileNumber) {
+
+		static RecipientResponse from(User user) {
+			return new RecipientResponse(user.maskedName(), user.getMobileNumber());
+		}
+
 	}
 
 	record EntryPage(List<EntryResponse> items, boolean hasNext) {
