@@ -26,6 +26,10 @@ class CashOutService {
 
 	private static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
 
+	private static final int NEW_CODES = 10;
+
+	private static final Duration NEW_CODE_WINDOW = Duration.ofMinutes(15);
+
 	private static final int CODE_ATTEMPTS = 5;
 
 	private static final Duration ATTEMPT_WINDOW = Duration.ofMinutes(15);
@@ -55,6 +59,7 @@ class CashOutService {
 	}
 
 	NewCode createCode(UUID userId, UUID accountId, Money amount) {
+		this.limiter.attempt("cash-out-codes:" + userId, NEW_CODES, NEW_CODE_WINDOW);
 		return this.transaction.execute((status) -> replaceCode(userId, accountId, amount));
 	}
 

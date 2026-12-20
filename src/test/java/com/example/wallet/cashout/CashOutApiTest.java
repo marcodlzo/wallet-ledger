@@ -101,6 +101,17 @@ class CashOutApiTest {
 	}
 
 	@Test
+	void askingForCodesIsLimited() {
+		UUID account = this.wallet.openAccountWith("Payout Eager", "1000.00");
+		for (int i = 0; i < 10; i++) {
+			assertThat(this.wallet.cashOutCodeAs("Payout Eager", account, "100.00")).hasStatus(HttpStatus.CREATED);
+		}
+
+		assertThat(this.wallet.cashOutCodeAs("Payout Eager", account, "100.00"))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
+	@Test
 	void anExpiredCodeIsRefused() {
 		UUID account = this.wallet.openAccountWith("Payout Late", "1000.00");
 		String code = newCode("Payout Late", account, "100.00");
