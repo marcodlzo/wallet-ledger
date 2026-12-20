@@ -165,7 +165,13 @@
         <div class="desk"></div>
       </section>
       <section class="page page-entries">
-        <header class="entries-header"><h2>Latest entries</h2></header>
+        <h2>Cash drawer today</h2>
+        <dl class="drawer">
+          <div><dt>Received</dt><dd data-total="received"></dd></div>
+          <div><dt>Paid out</dt><dd data-total="paidOut"></dd></div>
+          <div><dt>Change</dt><dd data-total="change"></dd></div>
+        </dl>
+        <h2 class="section-title">Latest entries</h2>
         <p class="notice" role="alert" hidden></p>
         <table role="table">
           <thead role="rowgroup">

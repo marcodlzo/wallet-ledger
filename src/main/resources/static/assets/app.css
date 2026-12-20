@@ -629,6 +629,27 @@ td + td {
   white-space: nowrap;
 }
 
+.drawer {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 0.9rem 0;
+  border-block: 1px solid var(--paper-line);
+}
+
+.drawer dt {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.drawer dd {
+  min-height: 1.5em;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
 .entry-date {
   color: var(--ink-soft);
   white-space: nowrap;

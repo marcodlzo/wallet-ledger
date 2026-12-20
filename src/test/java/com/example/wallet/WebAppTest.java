@@ -4,6 +4,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -200,6 +201,20 @@ class WebAppTest {
 		button("Log out").click();
 		logInAs("Wrong Amount");
 		assertThat(entries().first()).containsText("Cash-in taken back");
+	}
+
+	@Test
+	void theCounterAddsUpTheCashDrawer() {
+		this.wallet.openAccountWith("Drawer Customer", "1.00");
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		Locator change = this.page.locator(".drawer dd").last();
+		assertThat(change).containsText("+");
+		BigDecimal before = new BigDecimal(change.innerText().replace(",", ""));
+
+		enterPayment("Drawer Customer", "100");
+		button("Cash in ₱100.00").click();
+
+		assertThat(change).hasText("+%,.2f".formatted(before.add(new BigDecimal("100"))));
 	}
 
 	@Test

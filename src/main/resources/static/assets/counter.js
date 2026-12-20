@@ -1,6 +1,6 @@
-import { cashIn, getCounterEntries } from './api.js';
+import { cashIn, getCounterEntries, getCounterTotals } from './api.js';
 import { onAction, render, show, showNotice } from './dom.js';
-import { showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
+import { showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
 import { startPayOut } from './pay-out.js';
 import { startReversal } from './reversal.js';
@@ -13,7 +13,8 @@ export function showCounter(app, profile, navigation) {
   /** @param newId the entry to point out, if one was just posted */
   async function refresh(newId) {
     try {
-      const entries = await getCounterEntries();
+      const [entries, totals] = await Promise.all([getCounterEntries(), getCounterTotals()]);
+      showTotals(list.querySelector('.drawer'), totals);
       list.querySelector('tbody').replaceChildren(...entries.map((item) => {
         const row = toRow(item, () => takeBack(item));
         row.classList.toggle('is-new', item.transactionId === newId);
@@ -61,6 +62,13 @@ export function showCounter(app, profile, navigation) {
   switchTo('cash-in');
   show(app, view);
   refresh();
+}
+
+function showTotals(drawer, { received, paidOut, change }) {
+  const figures = { received: showAmount(received), paidOut: showAmount(paidOut), change: showChange(change) };
+  for (const [name, figure] of Object.entries(figures)) {
+    drawer.querySelector(`[data-total="${name}"]`).textContent = figure;
+  }
 }
 
 /** The amounts are changes of the cash drawer, so a cash-out is negative. */

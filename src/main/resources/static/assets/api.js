@@ -163,6 +163,11 @@ export function getCounterEntries() {
   return request('GET', '/counter/entries');
 }
 
+/** How much cash this agent received and paid out today. */
+export function getCounterTotals() {
+  return request('GET', '/counter/today');
+}
+
 export function cashIn(details, idempotencyKey) {
   return request('POST', '/cash-ins', details, { 'Idempotency-Key': idempotencyKey });
 }
