@@ -417,8 +417,8 @@ class WebAppTest {
 		button("Ask for money").click();
 		askForMoney("Web Friend", "120.50", "Para sa <b>merienda</b>");
 		assertThat(this.page.getByText("You asked We••• F. for ₱120.50.")).isVisible();
-		button("Done").click();
 		assertThat(requests()).hasCount(1);
+		button("Done").click();
 		assertThat(requests().first()).containsText("You asked We••• F. for ₱120.50");
 		assertThat(requests().first()).containsText("Open until");
 		button("Log out").click();

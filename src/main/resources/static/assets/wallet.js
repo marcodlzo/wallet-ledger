@@ -139,7 +139,7 @@ export async function showWallet(app, profile, navigation) {
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
   onAction(view, 'ask', () => startAsking(
-    desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, { onClose: clearDesk }));
+    desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, { onSent: refresh, onClose: clearDesk }));
   onAction(view, 'cash-out', () => startCashOut(desk, account.id, { checkAmount, onClose: clearDesk }));
   onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
   onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, refresh));

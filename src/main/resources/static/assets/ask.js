@@ -8,9 +8,10 @@ import { AMOUNT_ERROR, MOBILE_NUMBER_ERROR, parseAmount, parseMobileNumber, show
  *
  * @param asker.accountId where the money should go
  * @param asker.mobileNumber the number of the customer, who can't ask themselves
- * @param onClose called when the customer leaves the form or has sent the request
+ * @param onSent called after the other person got the request
+ * @param onClose called when the customer leaves these steps
  */
-export function startAsking(slot, asker, { onClose }) {
+export function startAsking(slot, asker, { onSent, onClose }) {
   const view = render('ask-form');
   const inputs = [...view.querySelectorAll('input')];
   const [numberInput, amountInput, noteInput] = inputs;
@@ -48,7 +49,10 @@ export function startAsking(slot, asker, { onClose }) {
         note: noteInput.value.trim(),
       }, idempotencyKey);
     },
-    onDone: (request) => showSent(slot, request, onClose),
+    onDone(request) {
+      showSent(slot, request, onClose);
+      onSent();
+    },
     onBack: onClose,
     onClose,
     explain(error) {
