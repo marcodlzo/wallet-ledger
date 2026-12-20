@@ -803,7 +803,7 @@ td + td {
 /* The same book, read at night. At the end, so it wins over the rules above. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --cloth: #0f2a21;
+    --cloth: #1d4637;
     --cloth-edge: #07130f;
     --table-top: #0b110e;
     --paper: #18231e;
