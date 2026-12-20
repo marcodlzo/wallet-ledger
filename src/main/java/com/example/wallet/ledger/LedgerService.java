@@ -12,6 +12,7 @@ import com.example.wallet.account.AccountNotFoundException;
 import com.example.wallet.account.AccountRepository;
 import com.example.wallet.account.AccountType;
 import com.example.wallet.money.Money;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,12 +32,15 @@ public class LedgerService {
 
 	private final DailyLimit dailyLimit;
 
+	private final ApplicationEventPublisher events;
+
 	LedgerService(AccountRepository accounts, LedgerTransactionRepository transactions, LedgerEntryRepository entries,
-			DailyLimit dailyLimit) {
+			DailyLimit dailyLimit, ApplicationEventPublisher events) {
 		this.accounts = accounts;
 		this.transactions = transactions;
 		this.entries = entries;
 		this.dailyLimit = dailyLimit;
+		this.events = events;
 	}
 
 	@Transactional
@@ -120,7 +124,9 @@ public class LedgerService {
 		Money debit = amount.negated();
 		this.entries.save(new LedgerEntry(transaction, posting.from(), debit, source.apply(debit)));
 		this.entries.save(new LedgerEntry(transaction, posting.to(), amount, target.apply(amount)));
-		return new Receipt(transactionId, posting.type(), amount, now);
+		Receipt receipt = new Receipt(transactionId, posting.type(), amount, now);
+		this.events.publishEvent(receipt);
+		return receipt;
 	}
 
 	private Receipt replay(Posting posting) {
