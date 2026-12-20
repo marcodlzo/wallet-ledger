@@ -57,7 +57,7 @@ class SecurityConfiguration {
 				.permitAll()
 				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/actuator/health")
 				.permitAll()
-				.requestMatchers("/api/cash-ins/**", "/api/cash-outs/**")
+				.requestMatchers("/api/cash-ins/**", "/api/cash-outs/**", "/api/counter/**")
 				.hasRole("AGENT")
 				.anyRequest()
 				.authenticated())

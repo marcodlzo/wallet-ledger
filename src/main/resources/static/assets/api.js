@@ -158,8 +158,9 @@ export function transfer(details, idempotencyKey) {
   return request('POST', '/transfers', details, { 'Idempotency-Key': idempotencyKey });
 }
 
-export function getCashIns() {
-  return request('GET', '/cash-ins');
+/** The latest cash-ins and cash-outs of this agent. */
+export function getCounterEntries() {
+  return request('GET', '/counter/entries');
 }
 
 export function cashIn(details, idempotencyKey) {

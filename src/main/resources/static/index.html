@@ -150,7 +150,7 @@
       <section class="page page-holder">
         <header class="holder">
           <div>
-            <h1 tabindex="-1">Cash-in counter</h1>
+            <h1 tabindex="-1">Counter</h1>
             <p class="figures" data-text="mobileNumber"></p>
           </div>
           <div class="header-actions">
@@ -165,7 +165,7 @@
         <div class="desk"></div>
       </section>
       <section class="page page-entries">
-        <header class="entries-header"><h2>Latest cash-ins</h2></header>
+        <header class="entries-header"><h2>Latest entries</h2></header>
         <p class="notice" role="alert" hidden></p>
         <table role="table">
           <thead role="rowgroup">
@@ -177,7 +177,7 @@
           </thead>
           <tbody role="rowgroup"></tbody>
         </table>
-        <p class="empty" hidden><strong>No cash-ins yet.</strong> Your last 50 will be here.</p>
+        <p class="empty" hidden><strong>No entries yet.</strong> Your last 50 cash-ins and cash-outs will be here.</p>
       </section>
     </div>
   </template>
@@ -253,12 +253,12 @@
     </div>
   </template>
 
-  <template id="cash-in-row">
+  <template id="counter-row">
     <tr role="row">
       <td role="cell" class="entry-date"><time><span data-text="day"></span> <span data-text="time"></span></time></td>
       <td role="cell" class="entry-details">
         <span data-text="customer"></span>
-        <span class="entry-note" data-text="status"></span>
+        <span class="entry-note" data-text="kind"></span>
         <button type="button" class="link" data-action="reverse">Take back</button>
       </td>
       <td role="cell" class="entry-amount number" data-text="amount"></td>

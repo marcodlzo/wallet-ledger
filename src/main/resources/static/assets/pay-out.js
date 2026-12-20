@@ -3,12 +3,16 @@ import { confirmOnce } from './confirm.js';
 import { onAction, render, show, showFieldErrors } from './dom.js';
 import { MOBILE_NUMBER_ERROR, parseMobileNumber, showPesos } from './format.js';
 
-/** Lets an agent exchange the code of a customer for cash. */
-export function startPayOut(slot) {
+/**
+ * Lets an agent exchange the code of a customer for cash.
+ *
+ * @param onPosted called with the id of the cash-out
+ */
+export function startPayOut(slot, { onPosted }) {
   const view = render('pay-out-form');
   const [numberInput, codeInput] = view.querySelectorAll('input');
   const readCode = () => codeInput.value.replace(/\s/g, '');
-  const restart = () => startPayOut(slot);
+  const restart = () => startPayOut(slot, { onPosted });
 
   // While the result is unknown, a change would turn "try again" into a different cash-out.
   function lock(locked) {
@@ -31,7 +35,10 @@ export function startPayOut(slot) {
       lock(true);
       return payOut({ mobileNumber: parseMobileNumber(numberInput.value), code: readCode() }, idempotencyKey);
     },
-    onDone: (receipt) => showReceipt(slot, receipt, restart),
+    onDone(receipt) {
+      showReceipt(slot, receipt, restart);
+      onPosted(receipt.transactionId);
+    },
     onBack: restart,
     onClose: restart,
     explain(error) {

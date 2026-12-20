@@ -153,7 +153,7 @@ class WebAppTest {
 		this.wallet.openAccount("Web Ben");
 
 		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
-		assertThat(heading("Cash-in counter")).isVisible();
+		assertThat(heading("Counter")).isVisible();
 		enterPayment("Web Ana", "1,500");
 		assertThat(this.page.getByText("We••• A.")).isVisible();
 		button("Cash in ₱1,500.00").click();
@@ -194,7 +194,7 @@ class WebAppTest {
 		assertThat(heading("Take back this cash-in?")).isVisible();
 		button("Take back ₱5,000.00").click();
 
-		assertThat(entries().first()).containsText("Taken back");
+		assertThat(entries().first()).containsText("Cash in, taken back");
 		assertThat(heading("Cash in for a customer")).isVisible();
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("0.00");
 		button("Log out").click();
@@ -233,6 +233,8 @@ class WebAppTest {
 		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
 		enterCode("Cash Taker", code);
 		assertThat(this.page.getByText("Give ₱400.00 to Ca••• T.")).isVisible();
+		assertThat(entries().first()).containsText("Cash out");
+		assertThat(entries().first()).containsText("−400.00");
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
 
 		button("Done").click();

@@ -60,18 +60,20 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 
 	/** The entries of the customers, not those of the clearing account on the other side. */
 	@Query("""
-			select t.id as transactionId, t.amount as amount, t.createdAt as createdAt, u as customer,
-			       reversal.id as reversalId
+			select t.id as transactionId, t.type as type, t.amount as amount, t.createdAt as createdAt,
+			       u as customer, reversal.id as reversalId
 			from LedgerEntry e join e.transaction t join Account a on a.id = e.accountId join User u on u.id = a.ownerId
 			left join LedgerTransaction reversal on reversal.reverses = t.id
-			where t.requestedBy = :agentId and t.type = CASH_IN
+			where t.requestedBy = :agentId and t.type in (CASH_IN, CASH_OUT)
 			order by t.createdAt desc, t.id
 			""")
-	List<CashIn> findLatestCashIns(UUID agentId, Limit limit);
+	List<CounterEntry> findLatestAtCounter(UUID agentId, Limit limit);
 
-	interface CashIn {
+	interface CounterEntry {
 
 		UUID getTransactionId();
+
+		TransactionType getType();
 
 		long getAmount();
 

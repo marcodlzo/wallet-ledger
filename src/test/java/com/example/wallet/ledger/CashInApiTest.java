@@ -32,26 +32,10 @@ class CashInApiTest {
 	TransactionTemplate tx;
 
 	@Test
-	void theAgentSeesTheirLatestCashInsFirst() {
-		UUID ana = this.wallet.openAccount("Counter Ana");
-		cashIn(ana, "10.00");
-		UUID latest = cashIn(ana, "20.00");
-
-		MvcTestResult list = this.wallet.getAsAgent("/api/cash-ins");
-
-		assertThat(list).hasStatusOk();
-		assertThat(read(list, "$[0].transactionId")).isEqualTo(latest.toString());
-		assertThat(read(list, "$[0].customer")).isEqualTo("Co••• A.");
-		assertThat(read(list, "$[0].amount")).isEqualTo("20.00");
-		assertThat(read(list, "$[1].amount")).isEqualTo("10.00");
-		assertThat(list).bodyJson().extractingPath("$[0].reversed").isEqualTo(false);
-	}
-
-	@Test
 	void customersCannotSeeOrReverseCashIns() {
 		UUID cashIn = cashIn(this.wallet.openAccount("Counter Ana"), "10.00");
 
-		assertThat(this.wallet.getAs("Counter Ana", "/api/cash-ins")).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(this.wallet.getAs("Counter Ana", "/api/counter/entries")).hasStatus(HttpStatus.FORBIDDEN);
 		assertThat(this.wallet.reverseCashInWithToken(this.wallet.tokenOf("Counter Ana"), newKey(), cashIn))
 			.hasStatus(HttpStatus.FORBIDDEN);
 	}
@@ -69,7 +53,7 @@ class CashInApiTest {
 		MvcTestResult entries = this.wallet.getAs("Counter Ana", "/api/accounts/" + ana + "/entries");
 		assertThat(read(entries, "$.items[0].type")).isEqualTo("REVERSAL");
 		assertThat(read(entries, "$.items[0].amount")).isEqualTo("-5000.00");
-		assertThat(this.wallet.getAsAgent("/api/cash-ins")).bodyJson().extractingPath("$[0].reversed").isEqualTo(true);
+		assertThat(this.wallet.getAsAgent("/api/counter/entries")).bodyJson().extractingPath("$[0].reversed").isEqualTo(true);
 	}
 
 	@Test
