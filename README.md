@@ -131,7 +131,21 @@ powershell -ExecutionPolicy Bypass -File demo.ps1
 
 Run `./mvnw test`. The tests start their own PostgreSQL container. `WebAppTest` clicks through the web page in the Chrome installed on your computer. To use Edge, add `-Dbrowser=msedge`. To skip the browser tests, add `-DexcludedGroups=browser`.
 
+### Load test
+
+This starts the app with an empty database and lets 50 customers pay at the same time, over HTTP. For 30 seconds they send money to random people, then for 30 seconds they cash in and out at the counter:
+
+```bash
+./mvnw test -Dtest=LoadTest
+```
+
+It prints the payments per second, the median time, the time within which 95% were answered, and the errors. Then it checks the ledger: each confirmed payment was recorded once, every balance equals its entries and what the customer counted, each transaction sums to zero, and so do all accounts together. One in ten payments is sent twice, like a phone that missed the reply does.
+
+To change the load, add `-Dload.customers=100 -Dload.seconds=60`. Normal test runs and CI leave this test out. The customers, the app and the database share one computer, so compare results only with another run on the same computer.
+
 ### Settings
+
+A customer can spend 50,000 pesos a day and ask for 10 cash-out codes in 15 minutes. To change that, set `wallet.limits.daily-transfer` and `wallet.limits.cash-out-codes`.
 
 Tokens are signed with a random key by default, so a restart logs everyone out. To keep them valid, set `WALLET_JWT_SECRET` to the Base64 form of at least 32 random bytes.
 
