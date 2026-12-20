@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/marcodlzo/wallet-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/marcodlzo/wallet-ledger/actions/workflows/ci.yml)
 
-An e-wallet: register, cash in, send pesos to a mobile number, and cash out. The interesting part is what happens when things go wrong. Two transfers race for the same balance, a phone loses signal and retries, or someone tries to spend another user's money.
+An e-wallet: register, cash in, send pesos to a mobile number, ask someone for money, and cash out. The interesting part is what happens when things go wrong. Two transfers race for the same balance, a phone loses signal and retries, or someone tries to spend another user's money.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/wallet-dark.png">
@@ -32,6 +32,9 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Injected scripts that steal a token | Names are shown as text, and the browser only runs scripts from this app. | `WebAppTest`, `WebPageTest` |
 | A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text. | `CsvTest`, `StatementApiTest` |
 | A cash-in for the wrong amount or person | The agent can take it back for 24 hours, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
+| A request for money that is paid twice, or after it was cancelled | The request is closed in the same database transaction as the transfer. Only an open request can be paid. | `MoneyRequestApiTest`, `WebAppTest` |
+| Someone who floods people with requests for money | A user can send 20 requests a day, and 5 to the same person. | `MoneyRequestApiTest`, `WebAppTest` |
+| Seeing or answering a request between other people | Only the person who was asked can pay or decline, and only the person who asked can cancel. | `MoneyRequestApiTest` |
 | A cash-out that the customer did not agree to | The agent needs a code from the customer. It works once, for 10 minutes, and 5 wrong codes lock it. | `CashOutApiTest`, `WebAppTest` |
 | An agent who says that a code did not work, and keeps the cash | The customer's page shows when the code was used, and how much cash is due. | `CashOutApiTest`, `WebAppTest` |
 | An agent whose cash does not match the records | The counter shows what the agent received and paid out today, to count the drawer against. | `CounterApiTest`, `WebAppTest` |
@@ -81,11 +84,12 @@ sequenceDiagram
 - `accounts` holds the owner and current balance of each account.
 - `ledger_transactions` holds one row per cash-in, transfer, cash-out or reversal, with its idempotency key.
 - `ledger_entries` holds the two sides of each transaction. A transfer of 100.00 is one entry of -100.00 and one of +100.00.
+- `money_requests` holds who asked whom for how much, and whether it was paid, declined or cancelled. A request moves no money by itself, and expires after 7 days.
 - `cash_out_codes` holds a hash of each code that a customer asked for, until a day after it expires.
 - `sessions` holds one row per login. A token only works while its row exists.
 - `known_devices` holds a hash of the token of each device that logged in, until it was not used for 90 days.
 - `login_attempts` holds the logins and wrong passwords of the last 30 days, but never the password that was typed.
-- `rate_limits` counts recent login attempts, recipient lookups and cash-out codes.
+- `rate_limits` counts recent login attempts, recipient lookups, requests for money and cash-out codes.
 
 The balance on `accounts` is a stored copy, so reading it does not add up the whole history. A test checks that the copy always equals the sum of the entries.
 
@@ -220,7 +224,7 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | GET | `/api/counter/today` | Agent | Show how much cash you received and paid out today |
 | GET | `/api/transfer-limit` | User | Show how much you can still send or cash out today |
 
-Send the token as `Authorization: Bearer <token>`. Cash-ins, cash-outs, reversals and transfers also require an `Idempotency-Key` header. Use a new key for each payment, and the same key when you retry it.
+Send the token as `Authorization: Bearer <token>`. Cash-ins, cash-outs, reversals, transfers and requests for money also require an `Idempotency-Key` header. Use a new key for each payment or request, and the same key when you retry it.
 
 ```bash
 curl -X POST localhost:8080/api/transfers \
@@ -238,18 +242,20 @@ Business errors use the RFC 9457 problem format:
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Invalid input, a missing idempotency key, or a transfer to the same account |
+| 400 | Invalid input, a missing idempotency key, a transfer to the same account, or a request to yourself |
 | 401 | Missing, invalid or expired token, or a failed login |
 | 403 | Something only agents can do |
-| 404 | The account or cash-in does not exist or belongs to someone else, or no account uses the mobile number |
-| 409 | The mobile number is already registered, or the cash-in was already reversed |
+| 404 | The account, cash-in or request for money does not exist or belongs to someone else, or no account uses the mobile number |
+| 409 | The mobile number is already registered, the cash-in was already reversed, or the request for money is no longer open |
 | 422 | Insufficient funds, the daily limit, a reversal after 24 hours, a cash-out code that is not accepted, a wrong current password, or a key that was already used for a different request |
-| 429 | Too many login attempts, recipient lookups, new cash-out codes or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
+| 429 | Too many login attempts, recipient lookups, requests for money, new cash-out codes or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
 
 ## Design choices
 
 - **Row locks, not optimistic locking.** When many payments hit one account, optimistic locking makes most of them fail and retry. Row locks make them queue.
 - **Failed transfers release their key.** The key is rolled back with the transfer. A user can top up and retry the same payment.
+- **Paying a request is an ordinary transfer.** The balance check, the daily limit and the idempotency key work as always. The ledger only gets a callback that closes the request, and does not know what a request is.
+- **Asking for money has an idempotency key too.** Without it, a retry after a lost reply would leave two requests, and the other person might pay both.
 - **Mistakes are corrected, never deleted.** A reversal is a new transaction that points to the wrong one. A unique constraint on that link makes a second reversal impossible.
 - **Cash-ins and cash-outs share eight clearing accounts.** A payment locks its accounts until it commits, so with a single clearing account they would run one at a time. Each one picks an account at random, and two at once only wait for each other if they pick the same one. A reversal uses the account of its cash-in.
 - **Rules live in PostgreSQL as well as Java.** A bug in the application, or a manual SQL fix, still cannot unbalance the ledger.
@@ -274,6 +280,8 @@ Business errors use the RFC 9457 problem format:
 - A device disappears from the list on the Security page when its login expires, after 30 minutes. From then on, it is only forgotten by changing the password, or when it was not used for 90 days.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
 - The counters in the metrics start at zero after a restart, and each server has its own. Prometheus handles both, but for exact numbers, ask the ledger.
+- Nobody is notified of a request for money. They see it the next time they open or refresh their wallet.
+- A person can't block someone who keeps asking them for money. Only the daily limit stops it.
 - The web page uses only the first account of each user, although the API allows more.
 - Pesos are the only currency.
 

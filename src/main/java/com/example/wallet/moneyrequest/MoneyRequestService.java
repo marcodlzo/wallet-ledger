@@ -61,7 +61,7 @@ class MoneyRequestService {
 
 	/**
 	 * The first limit stops someone from asking strangers until one of them pays, and the second
-	 * from filling the page of one person. Not a transaction, because the limiter needs its own.
+	 * from filling the page of one person. Not a transaction, because a rollback would erase the count.
 	 * @param accountId where the money should go
 	 * @param note shown to both people, or null
 	 */
