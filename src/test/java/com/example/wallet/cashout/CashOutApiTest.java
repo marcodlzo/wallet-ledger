@@ -1,5 +1,6 @@
 package com.example.wallet.cashout;
 
+import static com.example.wallet.DatabaseLocks.waitUntilSomeoneIsBlockedByThisTransaction;
 import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -159,7 +160,7 @@ class CashOutApiTest {
 			this.users.lock(customer);
 			CompletableFuture<MvcTestResult> started = CompletableFuture
 				.supplyAsync(() -> this.wallet.cashOut(newKey(), "Payout Hurry", code));
-			waitUntilSomeoneWaitsForALock();
+			waitUntilSomeoneIsBlockedByThisTransaction(this.jdbc);
 			this.codes.expireAllOf(customer, Instant.now());
 			return started;
 		});
@@ -288,14 +289,6 @@ class CashOutApiTest {
 			.query(String.class)
 			.single();
 		assertThat(row).doesNotContain("\"" + code + "\"");
-	}
-
-	private void waitUntilSomeoneWaitsForALock() {
-		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
-			.query(Integer.class)
-			.single() == 0) {
-			Thread.onSpinWait();
-		}
 	}
 
 	private String statusOf(MvcTestResult newCode) {
