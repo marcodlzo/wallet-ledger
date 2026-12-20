@@ -4,18 +4,23 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
+import com.example.wallet.user.UserService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class CashOutApiTest {
@@ -27,7 +32,16 @@ class CashOutApiTest {
 	CashOutService cashOuts;
 
 	@Autowired
+	CashOutCodeRepository codes;
+
+	@Autowired
+	UserService users;
+
+	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	TransactionTemplate transaction;
 
 	@Test
 	void theAgentPaysOutCashForTheCodeOfTheCustomer() {
@@ -131,6 +145,27 @@ class CashOutApiTest {
 		assertThat(statusOf(late)).isEqualTo("EXPIRED");
 		assertThat(this.wallet.getAs("Payout Other", "/api/cash-out-codes/" + read(used, "$.id")))
 			.hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	/** Plays the part of a request for a new code, step by step, while the agent pays out the old one. */
+	@Test
+	@Timeout(60)
+	void askingForANewCodeDuringTheCashOutDoesNotDeadlock() throws Exception {
+		UUID account = this.wallet.openAccountWith("Payout Hurry", "1000.00");
+		UUID customer = this.wallet.userId("Payout Hurry");
+		String code = newCode("Payout Hurry", account, "100.00");
+
+		CompletableFuture<MvcTestResult> cashOut = this.transaction.execute((status) -> {
+			this.users.lock(customer);
+			CompletableFuture<MvcTestResult> started = CompletableFuture
+				.supplyAsync(() -> this.wallet.cashOut(newKey(), "Payout Hurry", code));
+			waitUntilSomeoneWaitsForALock();
+			this.codes.expireAllOf(customer, Instant.now());
+			return started;
+		});
+
+		assertThat(cashOut.get()).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
 	}
 
 	@Test
@@ -253,6 +288,14 @@ class CashOutApiTest {
 			.query(String.class)
 			.single();
 		assertThat(row).doesNotContain("\"" + code + "\"");
+	}
+
+	private void waitUntilSomeoneWaitsForALock() {
+		while (this.jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+			.query(Integer.class)
+			.single() == 0) {
+			Thread.onSpinWait();
+		}
 	}
 
 	private String statusOf(MvcTestResult newCode) {

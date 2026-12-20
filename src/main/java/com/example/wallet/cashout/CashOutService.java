@@ -104,7 +104,7 @@ class CashOutService {
 			.findFirstByUserIdAndCodeHashOrderByCreatedAtDesc(customer.getId(), hash(customer.getId(), code))
 			.orElseThrow(CodeNotAcceptedException::new);
 		Receipt receipt = this.ledger.cashOut(agentId, idempotencyKey, customer.getId(), consent.getAccountId(),
-				consent.getAmount(), () -> use(consent));
+				consent.getAmount(), () -> use(consent, customer.getId()));
 		this.limiter.reset(attemptKey);
 		return new PaidOut(receipt.transactionId(), customer.maskedName(), receipt.amount(), receipt.createdAt());
 	}
@@ -117,7 +117,12 @@ class CashOutService {
 		logger.info("Deleted " + deleted + " old cash-out codes");
 	}
 
-	private void use(CashOutCode consent) {
+	/**
+	 * Locks the user before the code, like a request for a new code does. In the other order,
+	 * each of the two could hold what the other one waits for.
+	 */
+	private void use(CashOutCode consent, UUID customerId) {
+		this.users.lock(customerId);
 		if (this.codes.use(consent.getId(), Instant.now()) == 0) {
 			throw new CodeNotAcceptedException();
 		}
