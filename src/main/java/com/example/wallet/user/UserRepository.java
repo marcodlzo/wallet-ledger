@@ -17,4 +17,13 @@ interface UserRepository extends JpaRepository<User, UUID> {
 	@Query(nativeQuery = true, value = "SELECT 1 FROM users WHERE id = :userId FOR NO KEY UPDATE")
 	int lock(UUID userId);
 
+	/**
+	 * Empty if the password is no longer the one that was checked. PostgreSQL compares it again
+	 * after it waited for the lock, so a change that was being saved counts too.
+	 */
+	@Query(nativeQuery = true, value = """
+			SELECT 1 FROM users WHERE id = :userId AND password_hash = :checkedHash FOR NO KEY UPDATE
+			""")
+	Optional<Integer> lockIfPasswordIsStill(UUID userId, String checkedHash);
+
 }

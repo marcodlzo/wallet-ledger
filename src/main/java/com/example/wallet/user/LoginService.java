@@ -89,6 +89,8 @@ class LoginService {
 	}
 
 	private NewLogin open(User user, Optional<Device> knownDevice, String browser) {
+		// Otherwise a login with a stolen password could finish just after the owner changed it, and stay.
+		this.users.lockIfPasswordIsStill(user.getId(), user.getPasswordHash()).orElseThrow(InvalidLoginException::new);
 		Device device = knownDevice.filter(this.devices::use).orElseGet(() -> this.devices.add(user.getId()));
 		Session session = this.sessions.save(new Session(user.getId(), device.id(), browser, this.sessionLifetime));
 		this.activity.recordLogin(new LoginAttempt(user.getId(), true, browser, knownDevice.isPresent()));
@@ -105,8 +107,10 @@ class LoginService {
 			throw new WrongPasswordException();
 		}
 		this.limiter.reset(attemptKey);
-		user.setPasswordHash(this.passwordEncoder.encode(newPassword));
+		String newHash = this.passwordEncoder.encode(newPassword);
 		this.transaction.executeWithoutResult((status) -> {
+			this.users.lockIfPasswordIsStill(userId, user.getPasswordHash()).orElseThrow(WrongPasswordException::new);
+			user.setPasswordHash(newHash);
 			this.users.save(user);
 			this.devices.forgetOthers(userId, sessionId);
 			this.sessions.deleteOthers(userId, sessionId);
