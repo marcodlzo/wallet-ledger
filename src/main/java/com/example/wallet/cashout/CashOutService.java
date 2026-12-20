@@ -19,7 +19,7 @@ import com.example.wallet.ratelimit.RateLimiter;
 import com.example.wallet.user.User;
 import com.example.wallet.user.UserService;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class CashOutService {
@@ -42,22 +42,30 @@ class CashOutService {
 
 	private final RateLimiter limiter;
 
+	private final TransactionTemplate transaction;
+
 	CashOutService(CashOutCodeRepository codes, AccountService accounts, UserService users, LedgerService ledger,
-			RateLimiter limiter) {
+			RateLimiter limiter, TransactionTemplate transaction) {
 		this.codes = codes;
 		this.accounts = accounts;
 		this.users = users;
 		this.ledger = ledger;
 		this.limiter = limiter;
+		this.transaction = transaction;
+	}
+
+	NewCode createCode(UUID userId, UUID accountId, Money amount) {
+		return this.transaction.execute((status) -> replaceCode(userId, accountId, amount));
 	}
 
 	/** The balance is checked again when the cash is paid out. Checking it here saves a trip to the counter. */
-	@Transactional
-	public NewCode createCode(UUID userId, UUID accountId, Money amount) {
+	private NewCode replaceCode(UUID userId, UUID accountId, Money amount) {
 		Account account = this.accounts.getOwnedBy(userId, accountId);
 		if (!account.canPay(amount)) {
 			throw new InsufficientFundsException(accountId);
 		}
+		// Two requests at once would not see the code of each other, and both codes would work.
+		this.users.lock(userId);
 		this.codes.expireAllOf(userId, Instant.now());
 		String code = "%06d".formatted(this.random.nextInt(1_000_000));
 		CashOutCode saved = this.codes

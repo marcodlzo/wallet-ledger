@@ -4,6 +4,7 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -86,10 +87,24 @@ class CashOutApiTest {
 	}
 
 	@Test
+	void parallelRequestsForACodeLeaveOneThatWorks() {
+		UUID account = this.wallet.openAccountWith("Payout Hasty", "1000.00");
+
+		// Not more than the limit for wrong codes, so that each of them can be tried.
+		List<String> codes = IntStream.range(0, 5)
+			.parallel()
+			.mapToObj((i) -> newCode("Payout Hasty", account, "100.00"))
+			.toList();
+
+		codes.forEach((code) -> this.wallet.cashOut(newKey(), "Payout Hasty", code));
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("900.00");
+	}
+
+	@Test
 	void anExpiredCodeIsRefused() {
 		UUID account = this.wallet.openAccountWith("Payout Late", "1000.00");
 		String code = newCode("Payout Late", account, "100.00");
-		this.jdbc.sql("UPDATE cash_out_codes SET expires_at = now() WHERE account_id = ?").param(account).update();
+		expire(account, "0 hours");
 
 		MvcTestResult cashOut = this.wallet.cashOut(newKey(), "Payout Late", code);
 
@@ -176,6 +191,12 @@ class CashOutApiTest {
 			.query(String.class)
 			.single();
 		assertThat(row).doesNotContain("\"" + code + "\"");
+	}
+
+	private void expire(UUID accountId, String ago) {
+		this.jdbc.sql("UPDATE cash_out_codes SET expires_at = now() - ?::interval WHERE account_id = ?")
+			.params(ago, accountId)
+			.update();
 	}
 
 	private String newCode(String person, UUID accountId, String amount) {
