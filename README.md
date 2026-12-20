@@ -48,6 +48,31 @@ And this is the counter, where an agent exchanges cash for wallet money and back
   <img src="docs/counter.png" alt="The counter after a cash-out: a receipt on the left page, the cash drawer of today and the latest entries on the right page">
 </picture>
 
+## What happens in a payment
+
+Everything between "begin" and "commit" is one database transaction. If any step fails, nothing of it remains.
+
+```mermaid
+sequenceDiagram
+    participant Phone
+    participant App
+    participant DB as PostgreSQL
+    Phone->>App: POST /api/transfers with an Idempotency-Key
+    App->>DB: begin
+    App->>DB: insert the transaction, which claims the key
+    alt the key is new
+        App->>DB: lock both accounts, always in the same order
+        App->>App: check owner and balance
+        App->>DB: lock the user, then add up today's payments
+        App->>DB: insert two entries and update both balances
+        App->>DB: commit
+        DB->>DB: check that the entries sum to zero
+        App-->>Phone: 201 with the receipt
+    else the same payment was already made
+        App-->>Phone: 201 with the first receipt, no money moves
+    end
+```
+
 ## Data model
 
 - `users` holds customers and cash-in agents. Passwords are stored as PBKDF2 hashes.
