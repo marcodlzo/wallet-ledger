@@ -41,4 +41,8 @@ interface KnownDeviceRepository extends JpaRepository<KnownDevice, UUID> {
 			""")
 	void deleteOthers(UUID userId, UUID keptSessionId);
 
+	@Modifying
+	@Query("delete from KnownDevice d where d.lastUsedAt < :time")
+	int deleteUnusedSince(Instant time);
+
 }

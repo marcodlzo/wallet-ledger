@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
+import com.example.wallet.security.Sha256;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,9 @@ class KnownDeviceApiTest {
 
 	@Autowired
 	WalletApi wallet;
+
+	@Autowired
+	KnownDeviceService devices;
 
 	@Autowired
 	JdbcClient jdbc;
@@ -213,6 +217,27 @@ class KnownDeviceApiTest {
 		assertThat(others).hasSize(1);
 		assertThat(this.wallet.deleteWithToken(accessTokenOf(login), "/api/sessions/" + others.getFirst()))
 			.hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void theNightlyCleanupForgetsOnlyDevicesThatWereNotUsedForLong() {
+		String old = deviceTokenOf(logIn());
+		String recent = deviceTokenOf(logIn());
+		lastUsed(old, 91);
+		lastUsed(recent, 89);
+
+		this.devices.forgetUnused();
+
+		lockStrangersOut();
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD, old)).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD, recent)).hasStatusOk();
+	}
+
+	private void lastUsed(String deviceToken, int daysAgo) {
+		this.jdbc.sql("UPDATE known_devices SET last_used_at = now() - ? * interval '1 day' WHERE token_hash = ?")
+			.param(daysAgo)
+			.param(Sha256.hex(deviceToken))
+			.update();
 	}
 
 	private void lockStrangersOut() {
