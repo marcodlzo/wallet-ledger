@@ -6,6 +6,8 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
@@ -26,6 +28,12 @@ public class UserService {
 
 	public Optional<User> findByMobileNumber(String mobileNumber) {
 		return this.users.findByMobileNumber(mobileNumber);
+	}
+
+	/** Makes everything that calls this for the same user queue, until the transaction of the caller ends. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lock(UUID userId) {
+		this.users.lock(userId);
 	}
 
 	User get(UUID userId) {

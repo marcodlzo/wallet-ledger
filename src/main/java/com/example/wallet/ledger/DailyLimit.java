@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.example.wallet.money.Money;
+import com.example.wallet.user.UserService;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -17,10 +18,13 @@ class DailyLimit {
 
 	private final LedgerTransactionRepository transactions;
 
+	private final UserService users;
+
 	private final Money daily;
 
-	DailyLimit(LedgerTransactionRepository transactions, LimitProperties limits) {
+	DailyLimit(LedgerTransactionRepository transactions, UserService users, LimitProperties limits) {
 		this.transactions = transactions;
+		this.users = users;
 		this.daily = Money.ofPesos(limits.dailyTransfer());
 	}
 
@@ -29,7 +33,7 @@ class DailyLimit {
 	 * transfers from different accounts of one user queue, so each sees the one before it.
 	 */
 	void check(UUID userId, Money amount, Instant now) {
-		this.transactions.lockSender(userId);
+		this.users.lock(userId);
 		Money left = leftOnDayOf(userId, now);
 		if (left.centavos() < 0) {
 			throw new DailyLimitExceededException(this.daily, notNegative(left.plus(amount)));

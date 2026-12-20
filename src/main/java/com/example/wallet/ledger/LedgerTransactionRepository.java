@@ -30,13 +30,6 @@ interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, U
 
 	Optional<LedgerTransaction> findByIdAndRequestedByAndType(UUID id, UUID requestedBy, TransactionType type);
 
-	/**
-	 * Not a plain FOR UPDATE: the insert above already shares a lock on this row through its
-	 * foreign key, so two transfers would each wait for the other to let go.
-	 */
-	@Query(nativeQuery = true, value = "SELECT 1 FROM users WHERE id = :userId FOR NO KEY UPDATE")
-	int lockSender(UUID userId);
-
 	/** Transfers by this user, and cash paid out to them by an agent. */
 	@Query("""
 			select coalesce(sum(t.amount), 0) from LedgerTransaction t
