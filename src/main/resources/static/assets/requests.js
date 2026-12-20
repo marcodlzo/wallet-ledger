@@ -1,18 +1,31 @@
-import { render } from './dom.js';
+import { payMoneyRequest } from './api.js';
+import { confirmOnce } from './confirm.js';
+import { render, show } from './dom.js';
 import { showDay, showPesos } from './format.js';
+import { showReceipt } from './payment.js';
 
-/** Lists what others ask from this person, then what they asked for. Hidden while there is nothing. */
-export function showRequests(section, { toYou, byYou }) {
+/**
+ * Lists what others ask from this person, then what they asked for. Hidden while there is nothing.
+ *
+ * @param onPay called with the request that the person wants to pay
+ */
+export function showRequests(section, { toYou, byYou }, { onPay }) {
   section.hidden = toYou.length + byYou.length === 0;
-  section.querySelector('ul').replaceChildren(...toYou.map(toRowToYou), ...byYou.map(toRowByYou));
+  section.querySelector('ul').replaceChildren(
+    ...toYou.map((request) => toRowToYou(request, { onPay })),
+    ...byYou.map(toRowByYou),
+  );
 }
 
-function toRowToYou({ person, amount, note, expiresAt }) {
-  return render('request-to-you', {
+function toRowToYou(request, { onPay }) {
+  const { person, amount, note, expiresAt } = request;
+  const row = render('request-to-you', {
     title: `${person} asks for ${showPesos(amount)}`,
     note: note ?? '',
     state: `Until ${showDay(expiresAt)}`,
   });
+  addAction(row, 'pay', `Pay ${showPesos(amount)} to ${person}`, () => onPay(request));
+  return row;
 }
 
 function toRowByYou({ person, amount, note, status, expiresAt }) {
@@ -21,6 +34,48 @@ function toRowByYou({ person, amount, note, status, expiresAt }) {
     note: note ?? '',
     state: describeState(status, expiresAt),
   });
+}
+
+/** @param label says which request the button is about, for people who can't see the row around it */
+function addAction(row, name, label, handler) {
+  const button = row.querySelector(`[data-action="${name}"]`);
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', handler);
+}
+
+/**
+ * Shows a request to pay, and pays it if the person confirms.
+ *
+ * @param accountId the account that pays
+ * @param onPosted called after the money moved
+ * @param onClose called when the person leaves this step
+ */
+export function startPayingRequest(slot, { id, person, amount, note }, accountId, { onPosted, onClose }) {
+  const view = render('request-review', { person, amount: showPesos(amount), note: note ?? '' });
+  view.querySelector('[data-field="note"]').hidden = !note;
+  confirmOnce(view, {
+    label: `Pay ${showPesos(amount)}`,
+    send: (idempotencyKey) => payMoneyRequest(id, accountId, idempotencyKey),
+    onDone(receipt) {
+      showReceipt(slot, { onClose }, receipt, person);
+      onPosted();
+    },
+    onBack: onClose,
+    onClose,
+    explain,
+  });
+  show(slot, view);
+}
+
+function explain(error) {
+  switch (error.title) {
+    case 'Insufficient funds':
+      return 'Your balance is too low to pay this request.';
+    case 'Daily limit reached':
+      return 'This request is more than you can still send today.';
+    default:
+      return error.message;
+  }
 }
 
 function describeState(status, expiresAt) {

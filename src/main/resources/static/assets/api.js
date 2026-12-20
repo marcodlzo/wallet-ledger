@@ -203,6 +203,10 @@ export function askForMoney(details, idempotencyKey) {
   return request('POST', '/money-requests', details, { 'Idempotency-Key': idempotencyKey });
 }
 
+export function payMoneyRequest(id, fromAccountId, idempotencyKey) {
+  return request('POST', `/money-requests/${id}/payment`, { fromAccountId }, { 'Idempotency-Key': idempotencyKey });
+}
+
 /** The latest cash-ins and cash-outs of this agent. */
 export function getCounterEntries() {
   return request('GET', '/counter/entries');

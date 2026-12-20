@@ -447,6 +447,78 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerPaysARequest() {
+		UUID account = this.wallet.openAccountWith("Web Payer", "500.00");
+		UUID asker = this.wallet.openAccount("Web Lender");
+		this.wallet.askForMoney(WalletApi.newKey(), asker, "Web Payer", "120.50", "Para sa <b>merienda</b>");
+		logInAs("Web Payer");
+
+		button("Pay ₱120.50 to We••• L.").click();
+		assertThat(heading("Pay this request?")).isVisible();
+		assertThat(this.page.locator(".desk")).containsText("Para sa <b>merienda</b>");
+		button("Pay ₱120.50").click();
+
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(balance()).hasText("₱379.50");
+		assertThat(heading("Requests")).isHidden();
+		assertThat(entries().first()).containsText("Sent to We••• L.");
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("379.50");
+		button("Done").click();
+		button("Log out").click();
+		logInAs("Web Lender");
+		assertThat(requests().first()).containsText("Paid");
+		assertThat(balance()).hasText("₱120.50");
+	}
+
+	@Test
+	void payingARequestWithALostReplyPaysOnce() {
+		UUID account = this.wallet.openAccountWith("Pay Retry", "500.00");
+		UUID asker = this.wallet.openAccount("Pay Lender");
+		this.wallet.askForMoney(WalletApi.newKey(), asker, "Pay Retry", "200.00", "");
+		loseTheFirstReplyTo(REQUESTS + "/*/payment");
+		logInAs("Pay Retry");
+		button("Pay ₱200.00 to Pa••• L.").click();
+		button("Pay ₱200.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		button("Try again").click();
+
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+	}
+
+	@Test
+	void aRequestThatWasCancelledInTheMeantimeIsNotPaid() {
+		UUID account = this.wallet.openAccountWith("Pay Late", "500.00");
+		UUID asker = this.wallet.openAccount("Pay Regret");
+		String request = WalletApi.read(
+				this.wallet.askForMoney(WalletApi.newKey(), asker, "Pay Late", "200.00", ""), "$.id");
+		logInAs("Pay Late");
+		button("Pay ₱200.00 to Pa••• R.").click();
+		this.wallet.deleteWithToken(this.wallet.tokenOf("Pay Regret"), "/api/money-requests/" + request);
+
+		button("Pay ₱200.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("already paid, declined or cancelled");
+		button("Not now").click();
+		assertThat(heading("Requests")).isHidden();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("500.00");
+	}
+
+	@Test
+	void saysWhenTheBalanceIsTooLowForARequest() {
+		this.wallet.openAccountWith("Pay Broke", "199.99");
+		UUID asker = this.wallet.openAccount("Pay Hopeful");
+		this.wallet.askForMoney(WalletApi.newKey(), asker, "Pay Broke", "200.00", "");
+		logInAs("Pay Broke");
+		button("Pay ₱200.00 to Pa••• H.").click();
+
+		button("Pay ₱200.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("Your balance is too low to pay this request.");
+	}
+
+	@Test
 	void explainsWhatIsWrongWithARequest() {
 		this.wallet.openAccount("Ask Careless");
 		logInAs("Ask Careless");

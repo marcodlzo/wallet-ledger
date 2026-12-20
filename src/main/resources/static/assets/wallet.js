@@ -8,7 +8,7 @@ import { onAction, render, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
-import { showRequests } from './requests.js';
+import { showRequests, startPayingRequest } from './requests.js';
 import { startStatement } from './statement.js';
 
 export async function showWallet(app, profile, navigation) {
@@ -76,7 +76,9 @@ export async function showWallet(app, profile, navigation) {
   }
 
   async function refreshRequests() {
-    showRequests(view.querySelector('.requests'), await getMoneyRequests());
+    showRequests(view.querySelector('.requests'), await getMoneyRequests(), {
+      onPay: (request) => startPayingRequest(desk, request, account.id, { onPosted: refresh, onClose: clearDesk }),
+    });
   }
 
   async function load(work) {

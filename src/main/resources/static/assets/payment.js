@@ -121,7 +121,8 @@ function explain(error) {
   }
 }
 
-function showReceipt(slot, payment, receipt, name) {
+/** @param payment only its onClose is used */
+export function showReceipt(slot, payment, receipt, name) {
   const view = render('payment-receipt', {
     name,
     amount: showPesos(receipt.amount),

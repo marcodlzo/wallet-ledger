@@ -277,6 +277,9 @@
         <p class="request-note" data-text="note"></p>
         <p class="figures" data-text="state"></p>
       </div>
+      <div class="header-actions">
+        <button type="button" class="link" data-action="pay">Pay</button>
+      </div>
     </li>
   </template>
 
@@ -367,6 +370,23 @@
       <p class="slip-amount" data-text="summary"></p>
       <p class="aside">Your list of requests shows when it is paid or declined.</p>
       <button type="button" class="primary" data-action="close">Done</button>
+    </div>
+  </template>
+
+  <template id="request-review">
+    <div class="slip">
+      <h2 tabindex="-1">Pay this request?</h2>
+      <dl>
+        <div><dt>To</dt><dd data-text="person"></dd></div>
+        <div><dt>Amount</dt><dd class="slip-amount" data-text="amount"></dd></div>
+        <div data-field="note"><dt>Note</dt><dd data-text="note"></dd></div>
+      </dl>
+      <p class="aside">This can’t be undone. Only pay if you know this person and expected the request.</p>
+      <p class="notice" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="primary" data-action="confirm"></button>
+        <button type="button" class="secondary" data-action="back">Not now</button>
+      </div>
     </div>
   </template>
 
