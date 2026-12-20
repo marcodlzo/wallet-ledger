@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -58,6 +59,20 @@ class MoneyRequestController {
 			@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
 			@Valid @RequestBody RequestPayment payment) {
 		return this.requests.pay(userId, idempotencyKey, id, payment.fromAccountId());
+	}
+
+	/** For the person who was asked. */
+	@PostMapping("/{id}/decline")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void decline(@CurrentUserId UUID userId, @PathVariable UUID id) {
+		this.requests.decline(userId, id);
+	}
+
+	/** For the person who asked. */
+	@DeleteMapping("/{id}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void cancel(@CurrentUserId UUID userId, @PathVariable UUID id) {
+		this.requests.cancel(userId, id);
 	}
 
 	record AskRequest(@NotNull UUID accountId, @NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,

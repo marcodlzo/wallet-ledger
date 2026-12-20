@@ -3,6 +3,7 @@ package com.example.wallet.moneyrequest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.example.wallet.account.AccountService;
@@ -18,6 +19,7 @@ import com.example.wallet.user.UserService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class MoneyRequestService {
@@ -45,13 +47,16 @@ class MoneyRequestService {
 
 	private final RateLimiter limiter;
 
+	private final TransactionTemplate transaction;
+
 	MoneyRequestService(MoneyRequestRepository requests, AccountService accounts, UserService users,
-			LedgerService ledger, RateLimiter limiter) {
+			LedgerService ledger, RateLimiter limiter, TransactionTemplate transaction) {
 		this.requests = requests;
 		this.accounts = accounts;
 		this.users = users;
 		this.ledger = ledger;
 		this.limiter = limiter;
+		this.transaction = transaction;
 	}
 
 	/**
@@ -86,6 +91,22 @@ class MoneyRequestService {
 			.orElseThrow(() -> new MoneyRequestNotFoundException(requestId));
 		return this.ledger.payRequest(userId, idempotencyKey, requestId, fromAccountId, request.getAccountId(),
 				request.getAmount(), request.getNote(), () -> close(requestId, MoneyRequest.Status.PAID));
+	}
+
+	void decline(UUID userId, UUID requestId) {
+		close(requestId, this.requests.findByIdAndPayerId(requestId, userId), MoneyRequest.Status.DECLINED);
+	}
+
+	void cancel(UUID userId, UUID requestId) {
+		close(requestId, this.requests.findByIdAndRequesterId(requestId, userId), MoneyRequest.Status.CANCELLED);
+	}
+
+	/** Doing it twice is fine, because the first reply may have been lost. */
+	private void close(UUID requestId, Optional<MoneyRequest> found, MoneyRequest.Status outcome) {
+		MoneyRequest request = found.orElseThrow(() -> new MoneyRequestNotFoundException(requestId));
+		if (request.statusAt(Instant.now()) != outcome) {
+			this.transaction.executeWithoutResult((status) -> close(requestId, outcome));
+		}
 	}
 
 	private void close(UUID requestId, MoneyRequest.Status outcome) {

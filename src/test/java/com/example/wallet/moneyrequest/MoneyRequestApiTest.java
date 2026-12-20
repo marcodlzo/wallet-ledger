@@ -15,6 +15,7 @@ import java.util.stream.IntStream;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
+import com.example.wallet.money.Money;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -301,6 +302,94 @@ class MoneyRequestApiTest {
 		assertThat(payment).hasStatus(HttpStatus.CONFLICT);
 		assertThat(read(payment, "$.title")).isEqualTo("Request closed");
 		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
+	}
+
+	@Test
+	void aDeclinedRequestCannotBePaid() {
+		UUID ana = this.wallet.openAccount("Request Refused");
+		UUID ben = this.wallet.openAccountWith("Asked Refuser", "1000.00");
+		String request = ask(ana, "Asked Refuser", "100.00", "");
+
+		assertThat(decline("Asked Refuser", request)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.payRequest(newKey(), request, ben)).hasStatus(HttpStatus.CONFLICT);
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
+		assertThat(listOf("Asked Refuser", "toYou")).isEmpty();
+		assertThat(read(this.wallet.getAs("Request Refused", REQUESTS), "$.byYou[0].status")).isEqualTo("DECLINED");
+		assertThat(decline("Asked Refuser", request)).as("after a lost reply").hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void aCancelledRequestCannotBePaid() {
+		UUID ana = this.wallet.openAccount("Request Regret");
+		UUID ben = this.wallet.openAccountWith("Asked Wrongly", "1000.00");
+		String request = ask(ana, "Asked Wrongly", "100.00", "");
+
+		assertThat(cancel("Request Regret", request)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.payRequest(newKey(), request, ben)).hasStatus(HttpStatus.CONFLICT);
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
+		assertThat(listOf("Asked Wrongly", "toYou")).isEmpty();
+		assertThat(listOf("Request Regret", "byYou")).isEmpty();
+		assertThat(cancel("Request Regret", request)).as("after a lost reply").hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void aPaidRequestCannotBeDeclinedOrCancelled() {
+		UUID ana = this.wallet.openAccount("Request Done");
+		UUID ben = this.wallet.openAccountWith("Asked Done", "1000.00");
+		String request = ask(ana, "Asked Done", "100.00", "");
+		this.wallet.payRequest(newKey(), request, ben);
+
+		assertThat(decline("Asked Done", request)).hasStatus(HttpStatus.CONFLICT);
+		assertThat(cancel("Request Done", request)).hasStatus(HttpStatus.CONFLICT);
+		assertThat(read(this.wallet.getAs("Request Done", REQUESTS), "$.byYou[0].status")).isEqualTo("PAID");
+	}
+
+	@Test
+	void onlyThePersonWhoWasAskedDeclinesAndOnlyThePersonWhoAskedCancels() {
+		UUID ana = this.wallet.openAccount("Request Role");
+		UUID ben = this.wallet.openAccountWith("Asked Role", "1000.00");
+		String request = ask(ana, "Asked Role", "100.00", "");
+
+		assertThat(decline("Request Role", request)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(decline("Request Stranger", request)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(cancel("Asked Role", request)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(cancel("Request Stranger", request)).hasStatus(HttpStatus.NOT_FOUND);
+
+		assertThat(this.wallet.payRequest(newKey(), request, ben)).hasStatus(HttpStatus.CREATED);
+	}
+
+	/** Whoever is first decides. The money moves if and only if the payment was first. */
+	@Test
+	void payingAndCancellingAtOnceHaveOneWinner() {
+		UUID ana = this.wallet.openAccount("Request Race");
+		UUID ben = this.wallet.openAccountWith("Asked Race", "1000.00");
+		// Not more than the limit for requests to one person.
+		List<String> requests = IntStream.range(0, 5).mapToObj((i) -> ask(ana, "Asked Race", "100.00", "")).toList();
+		AtomicInteger paid = new AtomicInteger();
+		AtomicInteger cancelled = new AtomicInteger();
+
+		IntStream.range(0, 10).parallel().forEach((i) -> {
+			String request = requests.get(i / 2);
+			if (i % 2 == 0) {
+				paid.addAndGet((this.wallet.payRequest(newKey(), request, ben).getResponse().getStatus() == 201) ? 1 : 0);
+			}
+			else {
+				cancelled.addAndGet((cancel("Request Race", request).getResponse().getStatus() == 204) ? 1 : 0);
+			}
+		});
+
+		assertThat(paid.get() + cancelled.get()).isEqualTo(5);
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo(new Money(paid.get() * 10_000L).toString());
+	}
+
+	private MvcTestResult decline(String person, String requestId) {
+		return this.wallet.postWithToken(this.wallet.tokenOf(person), REQUESTS + "/" + requestId + "/decline", "{}");
+	}
+
+	private MvcTestResult cancel(String person, String requestId) {
+		return this.wallet.deleteWithToken(this.wallet.tokenOf(person), REQUESTS + "/" + requestId);
 	}
 
 	private String ask(UUID accountId, String payer, String amount, String note) {

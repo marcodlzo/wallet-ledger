@@ -17,6 +17,8 @@ interface MoneyRequestRepository extends JpaRepository<MoneyRequest, UUID> {
 
 	Optional<MoneyRequest> findByIdAndPayerId(UUID id, UUID payerId);
 
+	Optional<MoneyRequest> findByIdAndRequesterId(UUID id, UUID requesterId);
+
 	/** Checks and changes the row in one statement, so only one of several requests gets 1 as the answer. */
 	@Modifying
 	@Query("""
