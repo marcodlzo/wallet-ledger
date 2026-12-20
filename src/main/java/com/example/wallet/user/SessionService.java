@@ -18,8 +18,11 @@ class SessionService {
 
 	private final SessionRepository sessions;
 
-	SessionService(SessionRepository sessions) {
+	private final KnownDeviceService devices;
+
+	SessionService(SessionRepository sessions, KnownDeviceService devices) {
 		this.sessions = sessions;
+		this.devices = devices;
 	}
 
 	@Transactional(readOnly = true)
@@ -35,9 +38,19 @@ class SessionService {
 		logger.info("Deleted " + deleted + " expired sessions");
 	}
 
-	/** Closing a session that is already closed is fine: the result is the same. */
+	/** The device stays known. Otherwise strangers could lock out everyone who logs out after use. */
 	@Transactional
-	public void close(UUID userId, UUID sessionId) {
+	public void logOut(UUID userId, UUID sessionId) {
+		this.sessions.deleteOwnedBy(userId, sessionId);
+	}
+
+	/**
+	 * Also forgets the device, because it may be lost. Closing a session that is already closed
+	 * is fine: the result is the same.
+	 */
+	@Transactional
+	public void close(UUID userId, UUID sessionId, UUID currentSessionId) {
+		this.devices.forgetDeviceOf(userId, sessionId, currentSessionId);
 		this.sessions.deleteOwnedBy(userId, sessionId);
 	}
 

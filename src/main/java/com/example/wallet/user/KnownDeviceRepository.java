@@ -24,4 +24,21 @@ interface KnownDeviceRepository extends JpaRepository<KnownDevice, UUID> {
 	@Query("update KnownDevice d set d.lastUsedAt = :now where d.id = :id")
 	int use(UUID id, Instant now);
 
+	/** Forgets the device of one login, unless the login to keep is on the same device. */
+	@Modifying
+	@Query("""
+			delete from KnownDevice d
+			where d.id = (select s.knownDeviceId from Session s where s.id = :sessionId and s.userId = :userId)
+			      and d.id is distinct from (select s.knownDeviceId from Session s where s.id = :keptSessionId)
+			""")
+	void deleteOfSession(UUID userId, UUID sessionId, UUID keptSessionId);
+
+	@Modifying
+	@Query("""
+			delete from KnownDevice d
+			where d.userId = :userId
+			      and d.id is distinct from (select s.knownDeviceId from Session s where s.id = :keptSessionId)
+			""")
+	void deleteOthers(UUID userId, UUID keptSessionId);
+
 }

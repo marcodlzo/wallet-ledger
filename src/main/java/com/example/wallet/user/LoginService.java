@@ -88,7 +88,7 @@ class LoginService {
 		return new NewLogin(token.accessToken(), token.expiresAt(), device.token());
 	}
 
-	/** Also logs out every other device, in case the old password was stolen. */
+	/** Also logs out and forgets every other device, in case the old password was stolen. */
 	void changePassword(UUID userId, UUID sessionId, String currentPassword, String newPassword) {
 		String attemptKey = "password:" + userId;
 		this.limiter.attempt(attemptKey, PASSWORD_ATTEMPTS, PASSWORD_WINDOW);
@@ -100,6 +100,7 @@ class LoginService {
 		user.setPasswordHash(this.passwordEncoder.encode(newPassword));
 		this.transaction.executeWithoutResult((status) -> {
 			this.users.save(user);
+			this.devices.forgetOthers(userId, sessionId);
 			this.sessions.deleteOthers(userId, sessionId);
 		});
 	}

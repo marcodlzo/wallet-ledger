@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -126,6 +127,66 @@ class KnownDeviceApiTest {
 	}
 
 	@Test
+	void loggingOutKeepsTheDeviceKnown() {
+		MvcTestResult phone = logIn();
+
+		this.wallet.postWithToken(accessTokenOf(phone), "/api/logout", "");
+
+		lockStrangersOut();
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD, deviceTokenOf(phone))).hasStatusOk();
+	}
+
+	@Test
+	void loggingOutALostPhoneAlsoForgetsIt() {
+		MvcTestResult lostPhone = logIn();
+		MvcTestResult laptop = logIn();
+
+		closeOtherLogin(laptop);
+
+		lockStrangersOut();
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD, deviceTokenOf(lostPhone)))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD, deviceTokenOf(laptop))).hasStatusOk();
+	}
+
+	@Test
+	void closingAnOlderLoginOfThisDeviceKeepsItKnown() {
+		String phone = deviceTokenOf(logIn());
+		MvcTestResult secondTab = this.wallet.login(this.mobileNumber, PASSWORD, phone);
+
+		closeOtherLogin(secondTab);
+
+		lockStrangersOut();
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD, phone)).hasStatusOk();
+	}
+
+	@Test
+	void nobodyCanForgetTheDeviceOfSomeoneElse() {
+		MvcTestResult phone = logIn();
+		String session = read(this.wallet.getWithToken(accessTokenOf(phone), "/api/sessions"), "$[0].id");
+
+		this.wallet.deleteWithToken(this.wallet.tokenOf("Ana"), "/api/sessions/" + session);
+
+		lockStrangersOut();
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD, deviceTokenOf(phone))).hasStatusOk();
+	}
+
+	@Test
+	void changingThePasswordForgetsAllOtherDevices() {
+		String thief = deviceTokenOf(logIn());
+		MvcTestResult phone = logIn();
+		String newPassword = "a-brand-new-password";
+
+		assertThat(this.wallet.postWithToken(accessTokenOf(phone), "/api/me/password",
+				"{\"currentPassword\":\"%s\",\"newPassword\":\"%s\"}".formatted(PASSWORD, newPassword)))
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		lockStrangersOut();
+		assertThat(this.wallet.login(this.mobileNumber, newPassword, thief)).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(this.wallet.login(this.mobileNumber, newPassword, deviceTokenOf(phone))).hasStatusOk();
+	}
+
+	@Test
 	void acceptsOnlyAFewTokensOfNormalLength() {
 		assertThat(this.wallet.login(this.mobileNumber, PASSWORD, "1", "2", "3", "4", "5", "6"))
 			.hasStatus(HttpStatus.BAD_REQUEST);
@@ -143,6 +204,15 @@ class KnownDeviceApiTest {
 			.list();
 
 		assertThat(stored).hasSize(1).first().asString().hasSize(64).isNotEqualTo(deviceTokenOf(login));
+	}
+
+	/** Uses the first login to log out the only other one. */
+	private void closeOtherLogin(MvcTestResult login) {
+		List<String> others = JsonPath.read(body(this.wallet.getWithToken(accessTokenOf(login), "/api/sessions")),
+				"$[?(@.current == false)].id");
+		assertThat(others).hasSize(1);
+		assertThat(this.wallet.deleteWithToken(accessTokenOf(login), "/api/sessions/" + others.getFirst()))
+			.hasStatus(HttpStatus.NO_CONTENT);
 	}
 
 	private void lockStrangersOut() {

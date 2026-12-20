@@ -60,6 +60,17 @@ class KnownDeviceService {
 		return new Device(saved.getId(), token);
 	}
 
+	/** Keeps the device that is in use now: it may be the same one, with an older login. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void forgetDeviceOf(UUID userId, UUID sessionId, UUID currentSessionId) {
+		this.devices.deleteOfSession(userId, sessionId, currentSessionId);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void forgetOthers(UUID userId, UUID currentSessionId) {
+		this.devices.deleteOthers(userId, currentSessionId);
+	}
+
 	record Device(UUID id, String token) {
 	}
 

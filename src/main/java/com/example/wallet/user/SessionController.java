@@ -28,7 +28,7 @@ class SessionController {
 	@PostMapping("/logout")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void logOut(@CurrentUserId UUID userId, @CurrentSessionId UUID sessionId) {
-		this.sessions.close(userId, sessionId);
+		this.sessions.logOut(userId, sessionId);
 	}
 
 	@GetMapping("/sessions")
@@ -42,8 +42,8 @@ class SessionController {
 
 	@DeleteMapping("/sessions/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void close(@CurrentUserId UUID userId, @PathVariable UUID id) {
-		this.sessions.close(userId, id);
+	void close(@CurrentUserId UUID userId, @CurrentSessionId UUID currentSessionId, @PathVariable UUID id) {
+		this.sessions.close(userId, id, currentSessionId);
 	}
 
 	record SessionResponse(UUID id, String device, Instant createdAt, boolean current) {
