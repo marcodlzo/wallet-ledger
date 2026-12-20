@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Text needs a contrast of 4.5 to be readable for people with weak eyesight (WCAG 2.2, level AA). */
 class ColorContrastTest {
@@ -23,16 +24,29 @@ class ColorContrastTest {
 			"ink, paper-line", "ink-soft, paper", "ink-soft, field", "money-in, paper", "stamp, paper",
 			"placeholder, field", "on-primary, primary", "on-primary, primary-hover", "foil, cloth" })
 	void textIsReadableInBothThemes(String text, String background) throws IOException {
+		assertThat(contrast(colors("light"), text, background)).as("light").isGreaterThanOrEqualTo(4.5);
+		assertThat(contrast(colors("dark"), text, background)).as("dark").isGreaterThanOrEqualTo(4.5);
+	}
+
+	/** Phones paint the bar around the page in this color. */
+	@ParameterizedTest
+	@ValueSource(strings = { "light", "dark" })
+	void theBrowserBarHasTheColorOfThePaper(String theme) throws IOException {
+		assertThat(Files.readString(Path.of("src/main/resources/static/index.html")))
+			.contains("<meta name=\"theme-color\" content=\"%s\" media=\"(prefers-color-scheme: %s)\">"
+				.formatted(colors(theme).get("paper"), theme));
+	}
+
+	private static Map<String, String> colors(String theme) throws IOException {
 		String css = Files.readString(Path.of("src/main/resources/static/assets/app.css"));
 		int dark = css.indexOf("@media (prefers-color-scheme: dark)");
 		assertThat(dark).as("start of the dark theme").isPositive();
-		Map<String, String> light = new HashMap<>();
-		read(css.substring(0, dark), light);
-		Map<String, String> night = new HashMap<>(light);
-		read(css.substring(dark), night);
-
-		assertThat(contrast(light, text, background)).as("light").isGreaterThanOrEqualTo(4.5);
-		assertThat(contrast(night, text, background)).as("dark").isGreaterThanOrEqualTo(4.5);
+		Map<String, String> colors = new HashMap<>();
+		read(css.substring(0, dark), colors);
+		if (theme.equals("dark")) {
+			read(css.substring(dark), colors);
+		}
+		return colors;
 	}
 
 	private static void read(String css, Map<String, String> colors) {
