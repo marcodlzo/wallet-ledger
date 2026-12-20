@@ -7,6 +7,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.example.wallet.account.Account;
@@ -80,7 +81,11 @@ class CashOutService {
 		String code = "%06d".formatted(this.random.nextInt(1_000_000));
 		CashOutCode saved = this.codes
 			.save(new CashOutCode(userId, accountId, hash(userId, code), amount, CODE_LIFETIME));
-		return new NewCode(code, amount, saved.getExpiresAt());
+		return new NewCode(saved.getId(), code, amount, saved.getExpiresAt());
+	}
+
+	Optional<CashOutCode.Status> statusOf(UUID codeId, UUID userId) {
+		return this.codes.findByIdAndUserId(codeId, userId).map((code) -> code.statusAt(Instant.now()));
 	}
 
 	void cancelCode(UUID userId) {
@@ -129,7 +134,7 @@ class CashOutService {
 		}
 	}
 
-	record NewCode(String code, Money amount, Instant expiresAt) {
+	record NewCode(UUID id, String code, Money amount, Instant expiresAt) {
 	}
 
 	/** @param customer masked name */

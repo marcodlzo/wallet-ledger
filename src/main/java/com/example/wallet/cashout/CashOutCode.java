@@ -47,6 +47,13 @@ class CashOutCode {
 		this.expiresAt = this.createdAt.plus(lifetime);
 	}
 
+	Status statusAt(Instant now) {
+		if (this.usedAt != null) {
+			return Status.USED;
+		}
+		return now.isBefore(this.expiresAt) ? Status.OPEN : Status.EXPIRED;
+	}
+
 	UUID getId() {
 		return this.id;
 	}
@@ -61,6 +68,15 @@ class CashOutCode {
 
 	Instant getExpiresAt() {
 		return this.expiresAt;
+	}
+
+	enum Status {
+
+		OPEN, USED,
+
+		/** Also after the customer cancelled it or asked for a new one. */
+		EXPIRED
+
 	}
 
 }

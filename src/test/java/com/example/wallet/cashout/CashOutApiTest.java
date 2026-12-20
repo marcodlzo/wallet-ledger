@@ -118,6 +118,22 @@ class CashOutApiTest {
 	}
 
 	@Test
+	void theCustomerSeesWhatHappenedToTheirCode() {
+		UUID account = this.wallet.openAccountWith("Payout Watcher", "1000.00");
+		MvcTestResult used = this.wallet.cashOutCodeAs("Payout Watcher", account, "100.00");
+		assertThat(statusOf(used)).isEqualTo("OPEN");
+
+		this.wallet.cashOut(newKey(), "Payout Watcher", read(used, "$.code"));
+		MvcTestResult late = this.wallet.cashOutCodeAs("Payout Watcher", account, "100.00");
+		expire(account, "1 minute");
+
+		assertThat(statusOf(used)).isEqualTo("USED");
+		assertThat(statusOf(late)).isEqualTo("EXPIRED");
+		assertThat(this.wallet.getAs("Payout Other", "/api/cash-out-codes/" + read(used, "$.id")))
+			.hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
 	void askingForCodesIsLimited() {
 		UUID account = this.wallet.openAccountWith("Payout Eager", "1000.00");
 		for (int i = 0; i < 10; i++) {
@@ -237,6 +253,10 @@ class CashOutApiTest {
 			.query(String.class)
 			.single();
 		assertThat(row).doesNotContain("\"" + code + "\"");
+	}
+
+	private String statusOf(MvcTestResult newCode) {
+		return read(this.wallet.getAs("Payout Watcher", "/api/cash-out-codes/" + read(newCode, "$.id")), "$.status");
 	}
 
 	private void expire(UUID accountId, String ago) {

@@ -16,7 +16,10 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -39,6 +42,12 @@ class CashOutController {
 		return this.cashOuts.createCode(userId, request.accountId(), Money.ofPesos(request.amount()));
 	}
 
+	/** Lets the customer see that the agent used the code, so they know that cash is due. */
+	@GetMapping("/api/cash-out-codes/{id}")
+	ResponseEntity<CodeStatus> status(@CurrentUserId UUID userId, @PathVariable UUID id) {
+		return ResponseEntity.of(this.cashOuts.statusOf(id, userId).map(CodeStatus::new));
+	}
+
 	/** Cancels the code of the customer. There is never more than one that works. */
 	@DeleteMapping("/api/cash-out-codes")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
@@ -57,6 +66,9 @@ class CashOutController {
 
 	record CodeRequest(@NotNull UUID accountId,
 			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount) {
+	}
+
+	record CodeStatus(CashOutCode.Status status) {
 	}
 
 	record CashOutRequest(@NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,
