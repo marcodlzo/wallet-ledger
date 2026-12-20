@@ -98,9 +98,19 @@ Show-Balances
 Write-Host '10. Someone tries to use the same code again'
 Show-Refusal { Send-Request POST '/cash-outs' $agent $cashOut ([guid]::NewGuid()) }
 
-Write-Host '11. History of Ana, newest first'
+Write-Host '11. Ben asks Ana for PHP 50.00, and she pays'
+$question = @{ accountId = $ben.Account; mobileNumber = $ana.Number; amount = '50.00'; note = 'Merienda' }
+$request = Send-Request POST '/money-requests' $ben.Token $question ([guid]::NewGuid())
+$answer = @{ fromAccountId = $ana.Account }
+Send-Request POST "/money-requests/$($request.id)/payment" $ana.Token $answer ([guid]::NewGuid()) | Out-Null
+Show-Balances
+
+Write-Host '12. Ana tries to pay the same request again'
+Show-Refusal { Send-Request POST "/money-requests/$($request.id)/payment" $ana.Token $answer ([guid]::NewGuid()) }
+
+Write-Host '13. History of Ana, newest first'
 (Send-Request GET "/accounts/$($ana.Account)/entries" $ana.Token).items |
     Format-Table type, amount, balanceAfter, createdAt -AutoSize
 
-Write-Host '12. Cash drawer of the agent today'
+Write-Host '14. Cash drawer of the agent today'
 Send-Request GET '/counter/today' $agent | Format-List
