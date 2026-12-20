@@ -68,11 +68,15 @@ public class LedgerService {
 			.orElseThrow(() -> new CashInNotFoundException(cashInId));
 		UUID customerAccount = this.entries.findReceivingAccount(cashInId);
 		return post(Posting.reversal(agentId, idempotencyKey, customerAccount, cashIn), (source, target, now) -> {
-			if (cashIn.getCreatedAt().isBefore(now.minus(REVERSAL_PERIOD))) {
+			if (!isInTimeToReverse(cashIn.getCreatedAt(), now)) {
 				throw new ReversalTooLateException(REVERSAL_PERIOD);
 			}
 			requireFunds(source, cashIn.getAmount());
 		});
+	}
+
+	static boolean isInTimeToReverse(Instant createdAt, Instant now) {
+		return !createdAt.isBefore(now.minus(REVERSAL_PERIOD));
 	}
 
 	/**

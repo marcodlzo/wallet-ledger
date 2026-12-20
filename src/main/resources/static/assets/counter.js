@@ -64,7 +64,7 @@ export function showCounter(app, profile, navigation) {
 }
 
 /** The amounts are changes of the cash drawer, so a cash-out is negative. */
-function toRow({ type, customer, amount, createdAt, reversed }, takeBack) {
+function toRow({ type, customer, amount, createdAt, reversed, reversible }, takeBack) {
   const isCashIn = type === 'CASH_IN';
   const row = render('counter-row', {
     day: showDay(createdAt),
@@ -76,7 +76,7 @@ function toRow({ type, customer, amount, createdAt, reversed }, takeBack) {
   row.querySelector('time').dateTime = createdAt;
   row.classList.toggle('is-reversed', reversed);
   const button = row.querySelector('button');
-  button.hidden = reversed || !isCashIn;
+  button.hidden = !reversible;
   button.setAttribute('aria-label', `Take back ${showPesos(amount)} from ${customer}`);
   button.addEventListener('click', takeBack);
   return row;

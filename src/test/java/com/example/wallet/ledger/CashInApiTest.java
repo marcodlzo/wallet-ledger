@@ -4,6 +4,7 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.UUID;
 
@@ -24,6 +25,9 @@ class CashInApiTest {
 
 	@Autowired
 	LedgerService ledger;
+
+	@Autowired
+	CounterController counter;
 
 	@Autowired
 	JdbcClient jdbc;
@@ -101,12 +105,26 @@ class CashInApiTest {
 	void cannotReverseACashInAfterADay() {
 		UUID ana = this.wallet.openAccount("Counter Ana");
 
-		MvcTestResult reversal = this.wallet.reverseCashIn(newKey(), insertCashInFrom("25 hours", ana));
+		MvcTestResult reversal = this.wallet.reverseCashIn(newKey(), insertCashInFrom("25 hours", ana, this.wallet.agentId()));
 
 		assertThat(reversal).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
 		assertThat(read(reversal, "$.title")).isEqualTo("Too late to reverse");
-		assertThat(this.wallet.reverseCashIn(newKey(), insertCashInFrom("23 hours", ana)))
+		assertThat(this.wallet.reverseCashIn(newKey(), insertCashInFrom("23 hours", ana, this.wallet.agentId())))
 			.hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void theCounterOffersToReverseACashInOnlyWhileThatWorks() {
+		UUID ana = this.wallet.openAccount("Counter Ana");
+		// Not the agent of the other tests, whose many newer entries would push these off the list.
+		UUID agent = this.wallet.userId("Counter Old Agent");
+		UUID late = insertCashInFrom("25 hours", ana, agent);
+		UUID inTime = insertCashInFrom("23 hours", ana, agent);
+		UUID reversed = insertCashInFrom("22 hours", ana, agent);
+		this.ledger.reverseCashIn(agent, newKey(), reversed);
+
+		assertThat(this.counter.latest(agent)).extracting("transactionId", "reversible")
+			.containsExactly(tuple(reversed, false), tuple(inTime, true), tuple(late, false));
 	}
 
 	@Test
@@ -130,19 +148,18 @@ class CashInApiTest {
 	}
 
 	/** Ledger rows can't be changed afterwards, so an old one has to be inserted as old. */
-	private UUID insertCashInFrom(String age, UUID accountId) {
+	private UUID insertCashInFrom(String age, UUID accountId, UUID agentId) {
 		UUID id = UUID.randomUUID();
 		this.tx.executeWithoutResult((status) -> {
 			this.jdbc.sql("""
 					INSERT INTO ledger_transactions
 					    (id, type, amount, requested_by, idempotency_key, request_fingerprint, created_at)
-					SELECT :id, 'CASH_IN', 1000, u.id, :key, 'test', now() - cast(:age AS interval)
-					FROM users u WHERE u.mobile_number = :agent
+					VALUES (:id, 'CASH_IN', 1000, :agent, :key, 'test', now() - cast(:age AS interval))
 					""")
 				.param("id", id)
 				.param("key", newKey())
 				.param("age", age)
-				.param("agent", WalletApi.AGENT_MOBILE_NUMBER)
+				.param("agent", agentId)
 				.update();
 			insertEntry(id, LedgerService.CASH_ACCOUNT, -1000);
 			insertEntry(id, accountId, 1000);

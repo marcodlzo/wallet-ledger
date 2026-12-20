@@ -27,17 +27,27 @@ class CounterController {
 
 	@GetMapping("/entries")
 	List<CounterEntryResponse> latest(@CurrentUserId UUID agentId) {
-		return this.entries.findLatestAtCounter(agentId, LATEST).stream().map(CounterEntryResponse::from).toList();
+		Instant now = Instant.now();
+		return this.entries.findLatestAtCounter(agentId, LATEST)
+			.stream()
+			.map((entry) -> CounterEntryResponse.from(entry, now))
+			.toList();
 	}
 
-	/** @param customer masked name */
+	/**
+	 * @param customer masked name
+	 * @param reversible whether it is a cash-in that can still be taken back, if the customer has the money
+	 */
 	record CounterEntryResponse(UUID transactionId, TransactionType type, String customer, Money amount,
-			Instant createdAt, boolean reversed) {
+			Instant createdAt, boolean reversed, boolean reversible) {
 
-		static CounterEntryResponse from(CounterEntry entry) {
+		static CounterEntryResponse from(CounterEntry entry, Instant now) {
+			boolean reversed = entry.getReversalId() != null;
+			boolean reversible = entry.getType() == TransactionType.CASH_IN && !reversed
+					&& LedgerService.isInTimeToReverse(entry.getCreatedAt(), now);
 			return new CounterEntryResponse(entry.getTransactionId(), entry.getType(),
 					entry.getCustomer().maskedName(), new Money(entry.getAmount()), entry.getCreatedAt(),
-					entry.getReversalId() != null);
+					reversed, reversible);
 		}
 
 	}
