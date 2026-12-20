@@ -254,7 +254,7 @@ Business errors use the RFC 9457 problem format:
 
 - **Row locks, not optimistic locking.** When many payments hit one account, optimistic locking makes most of them fail and retry. Row locks make them queue.
 - **Failed transfers release their key.** The key is rolled back with the transfer. A user can top up and retry the same payment.
-- **Paying a request is an ordinary transfer.** The balance check, the daily limit and the idempotency key work as always. The ledger only gets a callback that closes the request, and does not know what a request is.
+- **Paying a request is an ordinary transfer.** The balance check, the daily limit and the idempotency key work as always. The ledger only gets the id of the request, so that one key can't pay two requests, and a callback that closes it.
 - **Asking for money has an idempotency key too.** Without it, a retry after a lost reply would leave two requests, and the other person might pay both.
 - **Mistakes are corrected, never deleted.** A reversal is a new transaction that points to the wrong one. A unique constraint on that link makes a second reversal impossible.
 - **Cash-ins and cash-outs share eight clearing accounts.** A payment locks its accounts until it commits, so with a single clearing account they would run one at a time. Each one picks an account at random, and two at once only wait for each other if they pick the same one. A reversal uses the account of its cash-in.
