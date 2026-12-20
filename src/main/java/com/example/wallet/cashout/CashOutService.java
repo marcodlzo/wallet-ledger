@@ -18,11 +18,16 @@ import com.example.wallet.money.Money;
 import com.example.wallet.ratelimit.RateLimiter;
 import com.example.wallet.user.User;
 import com.example.wallet.user.UserService;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class CashOutService {
+
+	private static final Log logger = LogFactory.getLog(CashOutService.class);
 
 	private static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
 
@@ -90,6 +95,14 @@ class CashOutService {
 				consent.getAmount(), () -> use(consent));
 		this.limiter.reset(attemptKey);
 		return new PaidOut(receipt.transactionId(), customer.maskedName(), receipt.amount(), receipt.createdAt());
+	}
+
+	/** Keeps them for a day, so that the retry of a cash-out still gets its receipt. The ledger keeps the cash-out. */
+	@Scheduled(cron = "0 45 3 * * *", zone = "Asia/Manila")
+	void deleteOldCodes() {
+		Instant yesterday = Instant.now().minus(Duration.ofDays(1));
+		Integer deleted = this.transaction.execute((status) -> this.codes.deleteExpiredBefore(yesterday));
+		logger.info("Deleted " + deleted + " old cash-out codes");
 	}
 
 	private void use(CashOutCode consent) {

@@ -24,6 +24,9 @@ class CashOutApiTest {
 	WalletApi wallet;
 
 	@Autowired
+	CashOutService cashOuts;
+
+	@Autowired
 	JdbcClient jdbc;
 
 	@Test
@@ -109,6 +112,23 @@ class CashOutApiTest {
 
 		assertThat(this.wallet.cashOutCodeAs("Payout Eager", account, "100.00"))
 			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
+	@Test
+	void codesAreDeletedADayAfterTheyExpire() {
+		UUID old = this.wallet.openAccountWith("Payout Old", "1000.00");
+		UUID recent = this.wallet.openAccountWith("Payout Recent", "1000.00");
+		newCode("Payout Old", old, "100.00");
+		newCode("Payout Recent", recent, "100.00");
+		expire(old, "25 hours");
+		expire(recent, "23 hours");
+
+		this.cashOuts.deleteOldCodes();
+
+		assertThat(this.jdbc.sql("SELECT account_id FROM cash_out_codes WHERE account_id IN (?, ?)")
+			.params(old, recent)
+			.query(UUID.class)
+			.list()).containsExactly(recent);
 	}
 
 	@Test

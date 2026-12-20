@@ -25,4 +25,8 @@ interface CashOutCodeRepository extends JpaRepository<CashOutCode, UUID> {
 			""")
 	void expireAllOf(UUID userId, Instant now);
 
+	@Modifying
+	@Query("delete from CashOutCode c where c.expiresAt < :time")
+	int deleteExpiredBefore(Instant time);
+
 }
