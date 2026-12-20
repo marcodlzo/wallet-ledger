@@ -4,7 +4,10 @@
 
 An e-wallet: register, cash in, send pesos to a mobile number, and cash out. The interesting part is what happens when things go wrong. Two transfers race for the same balance, a phone loses signal and retries, or someone tries to spend another user's money.
 
-![The wallet as an open passbook: the balance on the left page, the ledger entries on the right page](docs/wallet.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/wallet-dark.png">
+  <img src="docs/wallet.png" alt="The wallet as an open passbook: the balance on the left page, the ledger entries on the right page">
+</picture>
 
 Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 18, Flyway, Testcontainers and Playwright. The web page is plain HTML, CSS and JavaScript, so there is no front-end build.
 
@@ -37,6 +40,13 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 This is what a customer sees when the reply to a payment is lost:
 
 ![The payment step after a lost reply, with a message that it is safe to try again](docs/no-reply.png)
+
+And this is the counter, where an agent exchanges cash for wallet money and back:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/counter-dark.png">
+  <img src="docs/counter.png" alt="The counter after a cash-out: a receipt on the left page, the cash drawer of today and the latest entries on the right page">
+</picture>
 
 ## Data model
 
