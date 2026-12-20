@@ -90,7 +90,11 @@ class MoneyRequestService {
 		MoneyRequest request = this.requests.findByIdAndPayerId(requestId, userId)
 			.orElseThrow(() -> new MoneyRequestNotFoundException(requestId));
 		return this.ledger.payRequest(userId, idempotencyKey, requestId, fromAccountId, request.getAccountId(),
-				request.getAmount(), request.getNote(), () -> close(requestId, MoneyRequest.Status.PAID));
+				request.getAmount(), request.getNote(), () -> {
+					// The daily limit locks the user too. Everything locks accounts, then users, then its own rows.
+					this.users.lock(userId);
+					close(requestId, MoneyRequest.Status.PAID);
+				});
 	}
 
 	void decline(UUID userId, UUID requestId) {

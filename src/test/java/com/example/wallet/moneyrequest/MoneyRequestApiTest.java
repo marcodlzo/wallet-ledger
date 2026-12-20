@@ -5,17 +5,22 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.newMobileNumber;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
 import com.example.wallet.money.Money;
+import com.example.wallet.user.UserService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class MoneyRequestApiTest {
@@ -35,6 +41,12 @@ class MoneyRequestApiTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
+
+	@Autowired
+	TransactionTemplate tx;
 
 	@Test
 	void bothPeopleSeeTheRequestWithAMaskedName() {
@@ -382,6 +394,36 @@ class MoneyRequestApiTest {
 
 		assertThat(paid.get() + cancelled.get()).isEqualTo(5);
 		assertThat(this.wallet.balanceOf(ana)).isEqualTo(new Money(paid.get() * 10_000L).toString());
+	}
+
+	/**
+	 * Whoever needs both locks takes them in this order, so two of them never wait for each other.
+	 * Here that is a transaction that locks the user, and changes the request while the payment waits.
+	 */
+	@Test
+	void payingLocksTheUserBeforeTheRequest() throws Exception {
+		UUID ana = this.wallet.openAccount("Request Order");
+		UUID ben = this.wallet.openAccountWith("Asked Order", "1000.00");
+		MvcTestResult asked = this.wallet.askForMoney(newKey(), ana, "Asked Order", "100.00", "");
+		UUID payer = this.wallet.userId("Asked Order");
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<MvcTestResult> payment = this.tx.execute((status) -> {
+				this.users.lock(payer);
+				Future<MvcTestResult> waiting = executor
+					.submit(() -> this.wallet.payRequest(newKey(), read(asked, "$.id"), ben));
+				await().until(this::somethingWaitsForALock);
+				expire(asked, "1 minute");
+				return waiting;
+			});
+
+			assertThat(payment.get()).hasStatus(HttpStatus.CONFLICT);
+		}
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
+	}
+
+	private boolean somethingWaitsForALock() {
+		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)").query(Boolean.class).single();
 	}
 
 	private MvcTestResult decline(String person, String requestId) {
