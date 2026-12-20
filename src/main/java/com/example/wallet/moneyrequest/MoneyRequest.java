@@ -85,6 +85,10 @@ class MoneyRequest {
 		return this.idempotencyKey;
 	}
 
+	UUID getAccountId() {
+		return this.accountId;
+	}
+
 	Money getAmount() {
 		return new Money(this.amount);
 	}

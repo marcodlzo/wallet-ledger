@@ -154,6 +154,16 @@ public final class WalletApi {
 		return postJson("/api/money-requests", token, idempotencyKey, json);
 	}
 
+	/** Paid by the owner of the source account. */
+	public MvcTestResult payRequest(String idempotencyKey, String requestId, UUID from) {
+		return payRequestAs(this.accountOwners.get(from), idempotencyKey, requestId, from);
+	}
+
+	public MvcTestResult payRequestAs(String person, String idempotencyKey, String requestId, UUID from) {
+		return postJson("/api/money-requests/" + requestId + "/payment", tokenOf(person), idempotencyKey,
+				"{\"fromAccountId\":\"%s\"}".formatted(from));
+	}
+
 	public UUID agentId() {
 		return UUID.fromString(read(getAsAgent("/api/me"), "$.id"));
 	}

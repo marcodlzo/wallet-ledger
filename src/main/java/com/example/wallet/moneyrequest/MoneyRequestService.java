@@ -8,6 +8,8 @@ import java.util.UUID;
 import com.example.wallet.account.AccountService;
 import com.example.wallet.account.RecipientNotFoundException;
 import com.example.wallet.ledger.IdempotencyKeyReusedException;
+import com.example.wallet.ledger.LedgerService;
+import com.example.wallet.ledger.Receipt;
 import com.example.wallet.money.Money;
 import com.example.wallet.moneyrequest.MoneyRequestRepository.RequestAndPerson;
 import com.example.wallet.ratelimit.RateLimiter;
@@ -39,13 +41,16 @@ class MoneyRequestService {
 
 	private final UserService users;
 
+	private final LedgerService ledger;
+
 	private final RateLimiter limiter;
 
 	MoneyRequestService(MoneyRequestRepository requests, AccountService accounts, UserService users,
-			RateLimiter limiter) {
+			LedgerService ledger, RateLimiter limiter) {
 		this.requests = requests;
 		this.accounts = accounts;
 		this.users = users;
+		this.ledger = ledger;
 		this.limiter = limiter;
 	}
 
@@ -73,6 +78,20 @@ class MoneyRequestService {
 		Instant now = Instant.now();
 		return new RequestLists(describe(this.requests.findOpenTo(userId, now, LISTED), now),
 				describe(this.requests.findLatestBy(userId, now.minus(LISTED_AFTER_END), LISTED), now));
+	}
+
+	/** A request that this user can't pay looks missing, so nobody learns that it exists. */
+	Receipt pay(UUID userId, String idempotencyKey, UUID requestId, UUID fromAccountId) {
+		MoneyRequest request = this.requests.findByIdAndPayerId(requestId, userId)
+			.orElseThrow(() -> new MoneyRequestNotFoundException(requestId));
+		return this.ledger.payRequest(userId, idempotencyKey, requestId, fromAccountId, request.getAccountId(),
+				request.getAmount(), request.getNote(), () -> close(requestId, MoneyRequest.Status.PAID));
+	}
+
+	private void close(UUID requestId, MoneyRequest.Status outcome) {
+		if (this.requests.close(requestId, outcome, Instant.now()) == 0) {
+			throw new RequestClosedException();
+		}
 	}
 
 	/** Someone without an account can't pay, and the agent of a counter has none. */

@@ -51,16 +51,34 @@ public class LedgerService {
 	/** @param note shown to both people, or null */
 	@Transactional
 	public Receipt transfer(UUID userId, String idempotencyKey, UUID from, UUID to, Money amount, String note) {
-		if (from.equals(to)) {
+		return transfer(Posting.transfer(userId, idempotencyKey, from, to, amount, note, null), () -> {
+		});
+	}
+
+	/**
+	 * A transfer that the recipient asked for.
+	 * @param requestId part of what the idempotency key stands for, so one key can't pay two requests
+	 * @param closeRequest marks the request as paid, or throws if it is no longer open. It runs in
+	 * the same transaction, so a refused payment leaves the request open.
+	 */
+	@Transactional
+	public Receipt payRequest(UUID userId, String idempotencyKey, UUID requestId, UUID from, UUID to, Money amount,
+			String note, Runnable closeRequest) {
+		return transfer(Posting.transfer(userId, idempotencyKey, from, to, amount, note, requestId), closeRequest);
+	}
+
+	private Receipt transfer(Posting posting, Runnable closeRequest) {
+		if (posting.from().equals(posting.to())) {
 			throw new SameAccountTransferException();
 		}
-		return post(Posting.transfer(userId, idempotencyKey, from, to, amount, note), (source, target, now) -> {
-			if (!source.isOwnedBy(userId)) {
-				throw new AccountNotFoundException(from);
+		return post(posting, (source, target, now) -> {
+			if (!source.isOwnedBy(posting.requestedBy())) {
+				throw new AccountNotFoundException(posting.from());
 			}
 			requireCustomer(target);
-			requireFunds(source, amount);
-			this.dailyLimit.check(userId, amount, now);
+			closeRequest.run();
+			requireFunds(source, posting.amount());
+			this.dailyLimit.check(posting.requestedBy(), posting.amount(), now);
 		});
 	}
 

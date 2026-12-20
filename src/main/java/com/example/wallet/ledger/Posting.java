@@ -13,35 +13,39 @@ import com.example.wallet.money.Money;
  * @param note shown to both people, or null
  * @param reverses the transaction that this one takes back, or null
  * @param customerId whose money an agent pays out, or null
+ * @param moneyRequestId the request of the recipient that this pays, or null
  */
 record Posting(TransactionType type, UUID requestedBy, String idempotencyKey, UUID from, UUID to, Money amount,
-		String note, UUID reverses, UUID customerId) {
+		String note, UUID reverses, UUID customerId, UUID moneyRequestId) {
 
 	static Posting cashIn(UUID agentId, String idempotencyKey, UUID accountId, Money amount) {
 		return new Posting(TransactionType.CASH_IN, agentId, idempotencyKey, CashAccounts.pickOne(), accountId, amount,
-				null, null, null);
+				null, null, null, null);
 	}
 
 	static Posting cashOut(UUID agentId, String idempotencyKey, UUID customerId, UUID accountId, Money amount) {
 		return new Posting(TransactionType.CASH_OUT, agentId, idempotencyKey, accountId, CashAccounts.pickOne(), amount,
-				null, null, customerId);
+				null, null, customerId, null);
 	}
 
-	static Posting transfer(UUID userId, String idempotencyKey, UUID from, UUID to, Money amount, String note) {
-		return new Posting(TransactionType.TRANSFER, userId, idempotencyKey, from, to, amount, note, null, null);
+	static Posting transfer(UUID userId, String idempotencyKey, UUID from, UUID to, Money amount, String note,
+			UUID moneyRequestId) {
+		return new Posting(TransactionType.TRANSFER, userId, idempotencyKey, from, to, amount, note, null, null,
+				moneyRequestId);
 	}
 
 	/** @param cashAccount the one that the cash-in used, so that both accounts are as they were before it */
 	static Posting reversal(UUID agentId, String idempotencyKey, UUID accountId, UUID cashAccount,
 			LedgerTransaction cashIn) {
 		return new Posting(TransactionType.REVERSAL, agentId, idempotencyKey, accountId, cashAccount,
-				cashIn.getAmount(), null, cashIn.getId(), null);
+				cashIn.getAmount(), null, cashIn.getId(), null, null);
 	}
 
 	/** Tells a retry from a different request that uses the same key by mistake. */
 	String fingerprint() {
 		return Stream
-			.of(this.type, requested(this.from), requested(this.to), this.amount.centavos(), this.note, this.reverses)
+			.of(this.type, requested(this.from), requested(this.to), this.amount.centavos(), this.note, this.reverses,
+					this.moneyRequestId)
 			.filter(Objects::nonNull)
 			.map(Object::toString)
 			.collect(Collectors.joining(":"));

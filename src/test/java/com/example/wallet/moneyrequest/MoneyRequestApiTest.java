@@ -10,6 +10,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
@@ -164,6 +166,145 @@ class MoneyRequestApiTest {
 
 		assertThat(this.wallet.askForMoney(newKey(), ana, "Asked Amount", amount, ""))
 			.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	void payingARequestIsATransferThatClosesIt() {
+		UUID ana = this.wallet.openAccount("Request Happy");
+		UUID ben = this.wallet.openAccountWith("Asked Happy", "1000.00");
+		String request = ask(ana, "Asked Happy", "250.00", "Merienda");
+
+		MvcTestResult payment = this.wallet.payRequest(newKey(), request, ben);
+
+		assertThat(payment).hasStatus(HttpStatus.CREATED);
+		assertThat(read(payment, "$.type")).isEqualTo("TRANSFER");
+		assertThat(read(payment, "$.amount")).isEqualTo("250.00");
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("250.00");
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("750.00");
+		MvcTestResult entries = this.wallet.getAs("Request Happy", "/api/accounts/" + ana + "/entries");
+		assertThat(read(entries, "$.items[0].counterparty")).isEqualTo("As••• H.");
+		assertThat(read(entries, "$.items[0].note")).isEqualTo("Merienda");
+		assertThat(listOf("Asked Happy", "toYou")).isEmpty();
+		assertThat(read(this.wallet.getAs("Request Happy", REQUESTS), "$.byYou[0].status")).isEqualTo("PAID");
+	}
+
+	@Test
+	void aRequestIsPaidOnceButTheSamePaymentCanBeRetried() {
+		UUID ana = this.wallet.openAccount("Request Once");
+		UUID ben = this.wallet.openAccountWith("Asked Payer", "1000.00");
+		String request = ask(ana, "Asked Payer", "250.00", "Merienda");
+		String key = newKey();
+		MvcTestResult first = this.wallet.payRequest(key, request, ben);
+
+		MvcTestResult retry = this.wallet.payRequest(key, request, ben);
+		MvcTestResult again = this.wallet.payRequest(newKey(), request, ben);
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(read(retry, "$.transactionId")).isEqualTo(read(first, "$.transactionId"));
+		assertThat(again).hasStatus(HttpStatus.CONFLICT);
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("750.00");
+	}
+
+	@Test
+	void parallelPaymentsPayARequestOnce() {
+		UUID ana = this.wallet.openAccount("Request Parallel");
+		UUID ben = this.wallet.openAccountWith("Asked Parallel", "1000.00");
+		String request = ask(ana, "Asked Parallel", "100.00", "");
+		AtomicInteger paid = new AtomicInteger();
+
+		IntStream.range(0, 10).parallel().forEach((i) -> {
+			if (this.wallet.payRequest(newKey(), request, ben).getResponse().getStatus() == 201) {
+				paid.incrementAndGet();
+			}
+		});
+
+		assertThat(paid).hasValue(1);
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("900.00");
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("100.00");
+	}
+
+	/** Two requests can look the same. The reply to the second must not be the receipt of the first. */
+	@Test
+	void oneKeyCannotPayTwoRequests() {
+		UUID ana = this.wallet.openAccount("Request Twice");
+		UUID ben = this.wallet.openAccountWith("Asked Twice", "1000.00");
+		String request = ask(ana, "Asked Twice", "100.00", "Load");
+		String sameAgain = ask(ana, "Asked Twice", "100.00", "Load");
+		String key = newKey();
+		this.wallet.payRequest(key, request, ben);
+
+		MvcTestResult reused = this.wallet.payRequest(key, sameAgain, ben);
+
+		assertThat(reused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(read(reused, "$.title")).isEqualTo("Idempotency key reused");
+		assertThat(this.wallet.payRequest(newKey(), sameAgain, ben)).hasStatus(HttpStatus.CREATED);
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("800.00");
+	}
+
+	@Test
+	void aRefusedPaymentLeavesTheRequestOpen() {
+		UUID ana = this.wallet.openAccount("Request Patient");
+		UUID ben = this.wallet.openAccountWith("Asked Broke", "99.99");
+		String request = ask(ana, "Asked Broke", "100.00", "");
+		String key = newKey();
+
+		MvcTestResult refused = this.wallet.payRequest(key, request, ben);
+
+		assertThat(refused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(read(refused, "$.title")).isEqualTo("Insufficient funds");
+		assertThat(listOf("Asked Broke", "toYou")).hasSize(1);
+		this.wallet.cashIn(newKey(), ben, "0.01");
+		assertThat(this.wallet.payRequest(key, request, ben)).hasStatus(HttpStatus.CREATED);
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("100.00");
+	}
+
+	@Test
+	void paymentsOfRequestsCountForTheDailyLimit() {
+		UUID ana = this.wallet.openAccount("Request Limit");
+		UUID ben = this.wallet.openAccountWith("Asked Limit", "90000.00");
+		this.wallet.transfer(newKey(), ben, ana, "30000.00");
+
+		MvcTestResult tooMuch = this.wallet.payRequest(newKey(), ask(ana, "Asked Limit", "20000.01", ""), ben);
+		MvcTestResult rest = this.wallet.payRequest(newKey(), ask(ana, "Asked Limit", "20000.00", ""), ben);
+
+		assertThat(tooMuch).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(read(tooMuch, "$.title")).isEqualTo("Daily limit reached");
+		assertThat(rest).hasStatus(HttpStatus.CREATED);
+		assertThat(read(this.wallet.getAs("Asked Limit", "/api/transfer-limit"), "$.remaining")).isEqualTo("0.00");
+	}
+
+	@Test
+	void onlyThePersonWhoWasAskedCanPay() {
+		UUID ana = this.wallet.openAccountWith("Request Private", "1000.00");
+		UUID ben = this.wallet.openAccountWith("Asked Private", "1000.00");
+		UUID stranger = this.wallet.openAccountWith("Request Stranger", "1000.00");
+		String request = ask(ana, "Asked Private", "100.00", "");
+
+		assertThat(this.wallet.payRequest(newKey(), request, ana)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(this.wallet.payRequest(newKey(), request, stranger)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(this.wallet.payRequestAs("Asked Private", newKey(), request, stranger))
+			.hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(this.wallet.balanceOf(stranger)).isEqualTo("1000.00");
+		assertThat(this.wallet.payRequest(newKey(), request, ben)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void anExpiredRequestCannotBePaid() {
+		UUID ana = this.wallet.openAccount("Request Late");
+		UUID ben = this.wallet.openAccountWith("Asked Late", "1000.00");
+		MvcTestResult asked = this.wallet.askForMoney(newKey(), ana, "Asked Late", "100.00", "");
+		// The clock of the database can be a little ahead of the one of the application.
+		expire(asked, "1 minute");
+
+		MvcTestResult payment = this.wallet.payRequest(newKey(), read(asked, "$.id"), ben);
+
+		assertThat(payment).hasStatus(HttpStatus.CONFLICT);
+		assertThat(read(payment, "$.title")).isEqualTo("Request closed");
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
+	}
+
+	private String ask(UUID accountId, String payer, String amount, String note) {
+		return read(this.wallet.askForMoney(newKey(), accountId, payer, amount, note), "$.id");
 	}
 
 	private List<?> listOf(String person, String list) {

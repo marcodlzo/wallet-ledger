@@ -3,6 +3,7 @@ package com.example.wallet.moneyrequest;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import com.example.wallet.ledger.Receipt;
 import com.example.wallet.money.Money;
 import com.example.wallet.moneyrequest.MoneyRequestService.RequestDetails;
 import com.example.wallet.moneyrequest.MoneyRequestService.RequestLists;
@@ -17,6 +18,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -49,9 +51,21 @@ class MoneyRequestController {
 		return this.requests.listFor(userId);
 	}
 
+	/** For the person who was asked. */
+	@PostMapping("/{id}/payment")
+	@ResponseStatus(HttpStatus.CREATED)
+	Receipt pay(@CurrentUserId UUID userId, @PathVariable UUID id,
+			@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
+			@Valid @RequestBody RequestPayment payment) {
+		return this.requests.pay(userId, idempotencyKey, id, payment.fromAccountId());
+	}
+
 	record AskRequest(@NotNull UUID accountId, @NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,
 			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
 			@Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*") String note) {
+	}
+
+	record RequestPayment(@NotNull UUID fromAccountId) {
 	}
 
 }
