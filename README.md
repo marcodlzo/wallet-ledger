@@ -192,6 +192,7 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | POST | `/api/me/password` | User | Change your password, and log out all other devices |
 | GET | `/api/sessions` | User | List the devices where you are logged in |
 | DELETE | `/api/sessions/{id}` | User | Log out one device |
+| GET | `/api/login-activity` | User | List your last 10 logins, and the last 10 wrong passwords |
 | POST | `/api/accounts` | User | Open an account |
 | GET | `/api/accounts` | User | List your accounts |
 | GET | `/api/accounts/{id}` | Owner | Show one account |

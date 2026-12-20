@@ -65,6 +65,16 @@ public final class WalletApi {
 						password, String.join("\",\"", deviceTokens)));
 	}
 
+	/** @param userAgent what the browser says about itself */
+	public MvcTestResult loginWithBrowser(String userAgent, String mobileNumber, String password) {
+		return this.mvc.post()
+			.uri("/api/login")
+			.header("User-Agent", userAgent)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"mobileNumber\":\"%s\",\"password\":\"%s\"}".formatted(mobileNumber, password))
+			.exchange();
+	}
+
 	public UUID userId(String person) {
 		return person(person).id();
 	}

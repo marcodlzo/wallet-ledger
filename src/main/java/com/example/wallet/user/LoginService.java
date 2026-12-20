@@ -25,11 +25,15 @@ class LoginService {
 
 	private static final Duration PASSWORD_WINDOW = Duration.ofMinutes(15);
 
+	private static final int MAX_BROWSER_LENGTH = 200;
+
 	private final UserRepository users;
 
 	private final SessionRepository sessions;
 
 	private final KnownDeviceService devices;
+
+	private final LoginActivityService activity;
 
 	private final PasswordEncoder passwordEncoder;
 
@@ -44,11 +48,12 @@ class LoginService {
 	private final String hashForUnknownUsers;
 
 	LoginService(UserRepository users, SessionRepository sessions, KnownDeviceService devices,
-			PasswordEncoder passwordEncoder, AccessTokens tokens, RateLimiter limiter,
-			TransactionTemplate transaction, JwtProperties properties) {
+			LoginActivityService activity, PasswordEncoder passwordEncoder, AccessTokens tokens,
+			RateLimiter limiter, TransactionTemplate transaction, JwtProperties properties) {
 		this.users = users;
 		this.sessions = sessions;
 		this.devices = devices;
+		this.activity = activity;
 		this.passwordEncoder = passwordEncoder;
 		this.tokens = tokens;
 		this.limiter = limiter;
@@ -65,6 +70,7 @@ class LoginService {
 	 * @param deviceTokens what earlier logins on this device returned, for this user or for others
 	 */
 	NewLogin login(String mobileNumber, String password, String userAgent, List<String> deviceTokens) {
+		String browser = userAgent.substring(0, Math.min(userAgent.length(), MAX_BROWSER_LENGTH));
 		Optional<Device> device = this.devices.find(mobileNumber, deviceTokens);
 		String attemptKey = device.map((known) -> "login-device:" + known.id()).orElse("login:" + mobileNumber);
 		this.limiter.attempt(attemptKey, PASSWORD_ATTEMPTS, PASSWORD_WINDOW);
@@ -73,17 +79,19 @@ class LoginService {
 		String hash = user.map(User::getPasswordHash).orElse(this.hashForUnknownUsers);
 		boolean passwordMatches = this.passwordEncoder.matches(password, hash);
 		if (user.isEmpty() || !passwordMatches) {
+			user.map((owner) -> new LoginAttempt(owner.getId(), false, browser, device.isPresent()))
+				.ifPresent(this.activity::recordWrongPassword);
 			throw new InvalidLoginException();
 		}
 		// Only its own attempts. Otherwise every login of the owner would give strangers new guesses.
 		this.limiter.reset(attemptKey);
-		return this.transaction.execute((status) -> open(user.get(), device, userAgent));
+		return this.transaction.execute((status) -> open(user.get(), device, browser));
 	}
 
-	private NewLogin open(User user, Optional<Device> knownDevice, String userAgent) {
+	private NewLogin open(User user, Optional<Device> knownDevice, String browser) {
 		Device device = knownDevice.filter(this.devices::use).orElseGet(() -> this.devices.add(user.getId()));
-		Session session = this.sessions
-			.save(new Session(user.getId(), device.id(), userAgent, this.sessionLifetime));
+		Session session = this.sessions.save(new Session(user.getId(), device.id(), browser, this.sessionLifetime));
+		this.activity.recordLogin(new LoginAttempt(user.getId(), true, browser, knownDevice.isPresent()));
 		AccessToken token = this.tokens.issueTo(user, session);
 		return new NewLogin(token.accessToken(), token.expiresAt(), device.token());
 	}

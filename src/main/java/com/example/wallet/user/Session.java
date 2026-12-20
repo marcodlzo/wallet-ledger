@@ -16,8 +16,6 @@ import jakarta.persistence.Table;
 @Table(name = "sessions")
 class Session {
 
-	static final int MAX_DEVICE_LENGTH = 200;
-
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
@@ -38,7 +36,7 @@ class Session {
 	Session(UUID userId, UUID knownDeviceId, String device, Duration lifetime) {
 		this.userId = userId;
 		this.knownDeviceId = knownDeviceId;
-		this.device = device.substring(0, Math.min(device.length(), MAX_DEVICE_LENGTH));
+		this.device = device;
 		this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 		this.expiresAt = this.createdAt.plus(lifetime);
 	}
