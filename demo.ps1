@@ -42,7 +42,7 @@ function New-Customer($name) {
     $token = Get-Token $number $password
     $account = Send-Request POST '/accounts' $token
     Write-Host "   $name registered with $number"
-    @{ Token = $token; Account = $account.id }
+    @{ Token = $token; Account = $account.id; Number = $number }
 }
 
 function Show-Balances {
@@ -83,6 +83,21 @@ Write-Host '7. Ana tries to cash in for herself'
 Show-Refusal { Send-Request POST '/cash-ins' $ana.Token @{ accountId = $ana.Account; amount = '500.00' } ([guid]::NewGuid()) }
 Show-Balances
 
-Write-Host '8. History of Ana, newest first'
+Write-Host '8. The agent cashes in PHP 5000.00 by mistake, and takes it back'
+$wrong = Send-Request POST '/cash-ins' $agent @{ accountId = $ana.Account; amount = '5000.00' } ([guid]::NewGuid())
+Show-Balances
+Send-Request POST "/cash-ins/$($wrong.transactionId)/reversal" $agent $null ([guid]::NewGuid()) | Out-Null
+Show-Balances
+
+Write-Host '9. Ana gets a code, and exchanges it for PHP 200.00 in cash'
+$code = (Send-Request POST '/cash-out-codes' $ana.Token @{ accountId = $ana.Account; amount = '200.00' }).code
+$cashOut = @{ mobileNumber = $ana.Number; code = $code }
+Send-Request POST '/cash-outs' $agent $cashOut ([guid]::NewGuid()) | Out-Null
+Show-Balances
+
+Write-Host '10. Someone tries to use the same code again'
+Show-Refusal { Send-Request POST '/cash-outs' $agent $cashOut ([guid]::NewGuid()) }
+
+Write-Host '11. History of Ana, newest first'
 (Send-Request GET "/accounts/$($ana.Account)/entries" $ana.Token).items |
     Format-Table type, amount, balanceAfter, createdAt -AutoSize
