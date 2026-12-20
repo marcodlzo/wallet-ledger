@@ -107,6 +107,35 @@ class MoneyRequestApiTest {
 	}
 
 	@Test
+	void nobodyCanBeFloodedWithRequests() {
+		UUID ana = this.wallet.openAccount("Request Flood");
+		this.wallet.openAccount("Asked Flood");
+		this.wallet.openAccount("Asked Once");
+		for (int i = 0; i < 5; i++) {
+			assertThat(this.wallet.askForMoney(newKey(), ana, "Asked Flood", "1.00", "")).hasStatus(HttpStatus.CREATED);
+		}
+
+		assertThat(this.wallet.askForMoney(newKey(), ana, "Asked Flood", "1.00", ""))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(this.wallet.askForMoney(newKey(), ana, "Asked Once", "1.00", "")).hasStatus(HttpStatus.CREATED);
+		assertThat(listOf("Asked Flood", "toYou")).hasSize(5);
+	}
+
+	@Test
+	void askingManyPeopleIsLimitedToo() {
+		UUID ana = this.wallet.openAccount("Request Spam");
+		for (int i = 0; i < 20; i++) {
+			String stranger = "Asked Stranger " + i % 4;
+			this.wallet.openAccount(stranger);
+			assertThat(this.wallet.askForMoney(newKey(), ana, stranger, "1.00", "")).hasStatus(HttpStatus.CREATED);
+		}
+		this.wallet.openAccount("Asked Last");
+
+		assertThat(this.wallet.askForMoney(newKey(), ana, "Asked Last", "1.00", ""))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
+	@Test
 	void theOtherPersonNeedsAWallet() {
 		UUID ana = this.wallet.openAccount("Request Nobody");
 		String json = "{\"accountId\":\"%s\",\"mobileNumber\":\"%s\",\"amount\":\"1.00\"}".formatted(ana,

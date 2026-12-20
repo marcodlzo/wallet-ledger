@@ -10,6 +10,7 @@ import com.example.wallet.account.RecipientNotFoundException;
 import com.example.wallet.ledger.IdempotencyKeyReusedException;
 import com.example.wallet.money.Money;
 import com.example.wallet.moneyrequest.MoneyRequestRepository.RequestAndPerson;
+import com.example.wallet.ratelimit.RateLimiter;
 import com.example.wallet.user.User;
 import com.example.wallet.user.UserService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -26,29 +27,43 @@ class MoneyRequestService {
 
 	private static final Limit LISTED = Limit.of(50);
 
+	private static final int REQUESTS = 20;
+
+	private static final int REQUESTS_TO_ONE_PERSON = 5;
+
+	private static final Duration REQUEST_WINDOW = Duration.ofDays(1);
+
 	private final MoneyRequestRepository requests;
 
 	private final AccountService accounts;
 
 	private final UserService users;
 
-	MoneyRequestService(MoneyRequestRepository requests, AccountService accounts, UserService users) {
+	private final RateLimiter limiter;
+
+	MoneyRequestService(MoneyRequestRepository requests, AccountService accounts, UserService users,
+			RateLimiter limiter) {
 		this.requests = requests;
 		this.accounts = accounts;
 		this.users = users;
+		this.limiter = limiter;
 	}
 
 	/**
+	 * The first limit stops someone from asking strangers until one of them pays, and the second
+	 * from filling the page of one person. Not a transaction, because the limiter needs its own.
 	 * @param accountId where the money should go
 	 * @param note shown to both people, or null
 	 */
 	RequestDetails ask(UUID userId, String idempotencyKey, UUID accountId, String mobileNumber, Money amount,
 			String note) {
+		this.limiter.attempt("money-requests:" + userId, REQUESTS, REQUEST_WINDOW);
 		this.accounts.getOwnedBy(userId, accountId);
 		User payer = findPayer(mobileNumber);
 		if (payer.getId().equals(userId)) {
 			throw new SelfRequestException();
 		}
+		this.limiter.attempt("money-requests:" + userId + ":" + payer.getId(), REQUESTS_TO_ONE_PERSON, REQUEST_WINDOW);
 		MoneyRequest request = save(
 				new MoneyRequest(userId, idempotencyKey, accountId, payer.getId(), amount, note, LIFETIME));
 		return RequestDetails.from(request, payer, Instant.now());
