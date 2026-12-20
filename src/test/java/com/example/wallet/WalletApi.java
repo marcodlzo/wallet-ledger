@@ -58,6 +58,13 @@ public final class WalletApi {
 				"{\"mobileNumber\":\"%s\",\"password\":\"%s\"}".formatted(mobileNumber, password));
 	}
 
+	/** Logs in on a device that still has the tokens of earlier logins. */
+	public MvcTestResult login(String mobileNumber, String password, String... deviceTokens) {
+		return postJson("/api/login", null,
+				"{\"mobileNumber\":\"%s\",\"password\":\"%s\",\"deviceTokens\":[\"%s\"]}".formatted(mobileNumber,
+						password, String.join("\",\"", deviceTokens)));
+	}
+
 	public UUID userId(String person) {
 		return person(person).id();
 	}

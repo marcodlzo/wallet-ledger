@@ -1,12 +1,15 @@
 package com.example.wallet.user;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import com.example.wallet.ratelimit.RateLimiter;
 import com.example.wallet.security.JwtProperties;
 import com.example.wallet.user.AccessTokens.AccessToken;
+import com.example.wallet.user.KnownDeviceService.Device;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,6 +29,8 @@ class LoginService {
 
 	private final SessionRepository sessions;
 
+	private final KnownDeviceService devices;
+
 	private final PasswordEncoder passwordEncoder;
 
 	private final AccessTokens tokens;
@@ -38,10 +43,12 @@ class LoginService {
 
 	private final String hashForUnknownUsers;
 
-	LoginService(UserRepository users, SessionRepository sessions, PasswordEncoder passwordEncoder,
-			AccessTokens tokens, RateLimiter limiter, TransactionTemplate transaction, JwtProperties properties) {
+	LoginService(UserRepository users, SessionRepository sessions, KnownDeviceService devices,
+			PasswordEncoder passwordEncoder, AccessTokens tokens, RateLimiter limiter,
+			TransactionTemplate transaction, JwtProperties properties) {
 		this.users = users;
 		this.sessions = sessions;
+		this.devices = devices;
 		this.passwordEncoder = passwordEncoder;
 		this.tokens = tokens;
 		this.limiter = limiter;
@@ -51,11 +58,15 @@ class LoginService {
 	}
 
 	/**
-	 * The limit counts unknown numbers too, so it does not reveal which numbers exist. Someone
-	 * can lock a number for 15 minutes on purpose, but its open sessions keep working.
+	 * The limit counts unknown numbers too, so it does not reveal which numbers exist. All devices
+	 * that never logged in share the attempts for a number. Each known device has its own, so
+	 * someone who uses up the shared ones does not lock the owner out of their own phone.
+	 *
+	 * @param deviceTokens what earlier logins on this device returned, for this user or for others
 	 */
-	AccessToken login(String mobileNumber, String password, String device) {
-		String attemptKey = "login:" + mobileNumber;
+	NewLogin login(String mobileNumber, String password, String userAgent, List<String> deviceTokens) {
+		Optional<Device> device = this.devices.find(mobileNumber, deviceTokens);
+		String attemptKey = device.map((known) -> "login-device:" + known.id()).orElse("login:" + mobileNumber);
 		this.limiter.attempt(attemptKey, PASSWORD_ATTEMPTS, PASSWORD_WINDOW);
 		Optional<User> user = this.users.findByMobileNumber(mobileNumber);
 		// Always check a hash, so response time does not reveal which numbers exist.
@@ -64,9 +75,17 @@ class LoginService {
 		if (user.isEmpty() || !passwordMatches) {
 			throw new InvalidLoginException();
 		}
+		// Only its own attempts. Otherwise every login of the owner would give strangers new guesses.
 		this.limiter.reset(attemptKey);
-		Session session = this.sessions.save(new Session(user.get().getId(), device, this.sessionLifetime));
-		return this.tokens.issueTo(user.get(), session);
+		return this.transaction.execute((status) -> open(user.get(), device, userAgent));
+	}
+
+	private NewLogin open(User user, Optional<Device> knownDevice, String userAgent) {
+		Device device = knownDevice.filter(this.devices::use).orElseGet(() -> this.devices.add(user.getId()));
+		Session session = this.sessions
+			.save(new Session(user.getId(), device.id(), userAgent, this.sessionLifetime));
+		AccessToken token = this.tokens.issueTo(user, session);
+		return new NewLogin(token.accessToken(), token.expiresAt(), device.token());
 	}
 
 	/** Also logs out every other device, in case the old password was stolen. */
@@ -83,6 +102,10 @@ class LoginService {
 			this.users.save(user);
 			this.sessions.deleteOthers(userId, sessionId);
 		});
+	}
+
+	/** @param deviceToken to send with later logins on the same device */
+	record NewLogin(String accessToken, Instant expiresAt, String deviceToken) {
 	}
 
 }

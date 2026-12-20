@@ -24,6 +24,8 @@ class Session {
 
 	private UUID userId;
 
+	private UUID knownDeviceId;
+
 	private String device;
 
 	private Instant createdAt;
@@ -33,8 +35,9 @@ class Session {
 	protected Session() {
 	}
 
-	Session(UUID userId, String device, Duration lifetime) {
+	Session(UUID userId, UUID knownDeviceId, String device, Duration lifetime) {
 		this.userId = userId;
+		this.knownDeviceId = knownDeviceId;
 		this.device = device.substring(0, Math.min(device.length(), MAX_DEVICE_LENGTH));
 		this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 		this.expiresAt = this.createdAt.plus(lifetime);

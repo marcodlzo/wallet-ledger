@@ -1,10 +1,11 @@
 package com.example.wallet.user;
 
+import java.util.List;
 import java.util.UUID;
 
 import com.example.wallet.security.CurrentSessionId;
 import com.example.wallet.security.CurrentUserId;
-import com.example.wallet.user.AccessTokens.AccessToken;
+import com.example.wallet.user.LoginService.NewLogin;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -47,9 +48,9 @@ class UserController {
 	}
 
 	@PostMapping("/login")
-	AccessToken login(@Valid @RequestBody LoginRequest request,
-			@RequestHeader(name = HttpHeaders.USER_AGENT, defaultValue = "Unknown device") String device) {
-		return this.logins.login(request.mobileNumber(), request.password(), device);
+	NewLogin login(@Valid @RequestBody LoginRequest request,
+			@RequestHeader(name = HttpHeaders.USER_AGENT, defaultValue = "Unknown device") String userAgent) {
+		return this.logins.login(request.mobileNumber(), request.password(), userAgent, request.deviceTokens());
 	}
 
 	@PostMapping("/me/password")
@@ -69,7 +70,13 @@ class UserController {
 	}
 
 	record LoginRequest(@NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,
-			@NotNull @Size(max = 64) String password) {
+			@NotNull @Size(max = 64) String password,
+			@Size(max = 5) List<@NotNull @Size(max = 100) String> deviceTokens) {
+
+		LoginRequest {
+			deviceTokens = (deviceTokens != null) ? deviceTokens : List.of();
+		}
+
 	}
 
 	record UserResponse(UUID id, String mobileNumber, String fullName, Role role) {
