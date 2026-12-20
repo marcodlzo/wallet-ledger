@@ -1,11 +1,11 @@
 package com.example.wallet.moneyrequest;
 
+import static com.example.wallet.DatabaseLocks.waitUntilSomeoneIsBlockedByThisTransaction;
 import static com.example.wallet.WalletApi.body;
 import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.newMobileNumber;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -412,7 +412,7 @@ class MoneyRequestApiTest {
 				this.users.lock(payer);
 				Future<MvcTestResult> waiting = executor
 					.submit(() -> this.wallet.payRequest(newKey(), read(asked, "$.id"), ben));
-				await().until(this::somethingWaitsForALock);
+				waitUntilSomeoneIsBlockedByThisTransaction(this.jdbc);
 				expire(asked, "1 minute");
 				return waiting;
 			});
@@ -420,10 +420,6 @@ class MoneyRequestApiTest {
 			assertThat(payment.get()).hasStatus(HttpStatus.CONFLICT);
 		}
 		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
-	}
-
-	private boolean somethingWaitsForALock() {
-		return this.jdbc.sql("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted)").query(Boolean.class).single();
 	}
 
 	private MvcTestResult decline(String person, String requestId) {
