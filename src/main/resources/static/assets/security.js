@@ -1,4 +1,4 @@
-import { changePassword, closeSession, getSessions } from './api.js';
+import { changePassword, closeSession, getLoginActivity, getSessions } from './api.js';
 import { onAction, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import { onSubmit } from './form.js';
 import { showDay, showDevice, showTime } from './format.js';
@@ -9,6 +9,7 @@ export function showSecurity(app, { goHome }) {
   watchPasswordForm(view);
   show(app, view);
   showDevices(view);
+  showLogins(view);
 }
 
 async function showDevices(view) {
@@ -33,6 +34,29 @@ function toRow(view, { id, device, createdAt, current }) {
     await closeSession(id).catch((error) => showNotice(view, error.message));
     await showDevices(view);
   }));
+  return row;
+}
+
+async function showLogins(view) {
+  try {
+    const attempts = await getLoginActivity();
+    view.querySelector('tbody').replaceChildren(...attempts.map(toLoginRow));
+  } catch {
+    showNotice(view, 'Can’t load your recent logins. Check your connection.');
+  }
+}
+
+function toLoginRow({ successful, device, knownDevice, attemptedAt }) {
+  const result = successful ? 'Logged in' : 'Wrong password';
+  const row = render('login-row', {
+    day: showDay(attemptedAt),
+    time: showTime(attemptedAt),
+    result: knownDevice ? result : `${result} on a new device`,
+    // Never the text itself: a stranger can make a browser say anything, also "Call this number".
+    device: showDevice(device),
+  });
+  row.querySelector('time').dateTime = attemptedAt;
+  row.classList.toggle('is-refused', !successful);
   return row;
 }
 

@@ -118,6 +118,11 @@ export function getSessions() {
   return request('GET', '/sessions');
 }
 
+/** The last logins and wrong passwords, newest first. */
+export function getLoginActivity() {
+  return request('GET', '/login-activity');
+}
+
 export function closeSession(id) {
   return request('DELETE', `/sessions/${id}`);
 }

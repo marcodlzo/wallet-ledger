@@ -224,6 +224,17 @@
       <section class="page page-entries">
         <h2>Where you are logged in</h2>
         <ul class="devices"></ul>
+        <h2 class="section-title">Recent logins</h2>
+        <p class="aside">If a login was not yours, change your password. Wrong passwords on a new device can mean that someone is trying to get in.</p>
+        <table role="table" class="logins">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Date</th>
+              <th role="columnheader" scope="col">Details</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup"></tbody>
+        </table>
       </section>
     </div>
   </template>
@@ -236,6 +247,13 @@
       </div>
       <button type="button" class="link" data-action="close">Log out</button>
     </li>
+  </template>
+
+  <template id="login-row">
+    <tr role="row">
+      <td role="cell" class="entry-date"><time><span data-text="day"></span> <span data-text="time"></span></time></td>
+      <td role="cell" class="entry-details"><span class="login-result" data-text="result"></span> <span class="entry-note" data-text="device"></span></td>
+    </tr>
   </template>
 
   <template id="entry-row">

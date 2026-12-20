@@ -611,6 +611,29 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerSeesThatAStrangerTriedToGetIn() {
+		this.wallet.openAccount("Watchful");
+		String mobileNumber = this.wallet.mobileNumberOf("Watchful");
+		this.wallet.loginWithBrowser("Your wallet is blocked. Call 0917 000 0000", mobileNumber, "not-the-password");
+		this.wallet.loginWithBrowser("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+				mobileNumber, "not-the-password");
+		logInAs("Watchful");
+		assertThat(heading("Watchful")).isVisible();
+		button("Log out").click();
+		logInAs("Watchful");
+
+		button("Security").click();
+
+		Locator logins = entries();
+		assertThat(logins).hasCount(5);
+		assertThat(logins.nth(0)).containsText(Pattern.compile("Logged in (Chrome|Edge) on "));
+		assertThat(logins.nth(1)).containsText(Pattern.compile("Logged in on a new device (Chrome|Edge) on "));
+		assertThat(logins.nth(2)).containsText("Wrong password on a new device Firefox on Linux");
+		// Strangers choose this text, so the page does not repeat it.
+		assertThat(logins.nth(3)).containsText("Wrong password on a new device Unknown device");
+	}
+
+	@Test
 	void logsOutWhenNobodyUsesThePage() {
 		this.wallet.openAccount("Forgot To Log Out");
 		this.page.clock().install();

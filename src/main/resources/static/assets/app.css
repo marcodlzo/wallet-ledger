@@ -710,6 +710,11 @@ td + td {
   color: var(--ink-soft);
 }
 
+.is-refused .login-result {
+  color: var(--stamp);
+  font-weight: 650;
+}
+
 .devices {
   margin-top: 1rem;
   padding: 0;
@@ -815,6 +820,11 @@ td + td {
 
   .entry-date span {
     display: inline;
+  }
+
+  /* There is no amount next to it. */
+  .logins .entry-details {
+    grid-column: 1 / -1;
   }
 }
 
