@@ -37,9 +37,9 @@ class RefusedPayments implements HandlerExceptionResolver {
 		return null;
 	}
 
-	/** Every request that moves money has this header, and no other request needs it. */
+	/** Every request that moves money has this header. The only other one that needs it asks for money. */
 	private static boolean isPayment(HttpServletRequest request) {
-		return request.getHeader("Idempotency-Key") != null;
+		return request.getHeader("Idempotency-Key") != null && !request.getRequestURI().equals("/api/money-requests");
 	}
 
 	/** The exceptions of this application are its own rules. Any other one is bad input or a bug. */

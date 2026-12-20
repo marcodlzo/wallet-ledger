@@ -48,6 +48,30 @@ class RefusedPaymentsTest {
 	}
 
 	@Test
+	void countsARefusedPaymentOfARequest() {
+		UUID ana = this.wallet.openAccount("Refused Asker");
+		UUID ben = this.wallet.openAccount("Refused Asked");
+		String request = read(this.wallet.askForMoney(newKey(), ana, "Refused Asked", "1.00", ""), "$.id");
+		double before = refused("InsufficientFunds");
+
+		this.wallet.payRequest(newKey(), request, ben);
+
+		assertThat(refused("InsufficientFunds") - before).isEqualTo(1);
+	}
+
+	/** Asking has an idempotency key too, but moves no money. */
+	@Test
+	void aRefusedRequestForMoneyIsNotAPayment() {
+		UUID ana = this.wallet.openAccount("Refused Selfish");
+		double before = refused("SelfRequest");
+
+		assertThat(this.wallet.askForMoney(newKey(), ana, "Refused Selfish", "1.00", ""))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(refused("SelfRequest")).isEqualTo(before);
+	}
+
+	@Test
 	void aRefusedPaymentIsNotCountedAsPosted() {
 		UUID ana = this.wallet.openAccount("Refused Empty");
 		UUID ben = this.wallet.openAccount("Refused Ben");
