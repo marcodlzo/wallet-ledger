@@ -5,6 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -16,8 +17,9 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(properties = { "wallet.agent.mobile-number=" + WalletApi.AGENT_MOBILE_NUMBER,
-		"wallet.agent.password=" + WalletApi.AGENT_PASSWORD })
+		"wallet.agent.password=" + WalletApi.AGENT_PASSWORD, "wallet.metrics.token=" + WalletApi.METRICS_TOKEN })
 @AutoConfigureMockMvc
+@AutoConfigureMetrics
 @Import({ TestcontainersConfiguration.class, WalletApi.class })
 public @interface IntegrationTest {
 

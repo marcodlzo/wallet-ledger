@@ -30,7 +30,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(JwtProperties.class)
+@EnableConfigurationProperties({ JwtProperties.class, MetricsProperties.class })
 class SecurityConfiguration {
 
 	private static final Log logger = LogFactory.getLog(SecurityConfiguration.class);
@@ -59,6 +59,27 @@ class SecurityConfiguration {
 			.build();
 	}
 
+	/**
+	 * Covers all of the actuator, not only the metrics. Otherwise the rules of the API would
+	 * apply to whatever is exposed later, and every customer who is logged in could read it.
+	 */
+	@Bean
+	@Order(2)
+	SecurityFilterChain monitoring(HttpSecurity http, MetricsProperties metrics) throws Exception {
+		return http.securityMatcher("/actuator/**")
+			.csrf((csrf) -> csrf.disable())
+			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.headers((headers) -> headers
+				.contentSecurityPolicy((policy) -> policy.policyDirectives(CONTENT_SECURITY_POLICY)))
+			.authorizeHttpRequests((requests) -> requests.requestMatchers(HttpMethod.GET, "/actuator/health")
+				.permitAll()
+				.anyRequest()
+				.authenticated())
+			.oauth2ResourceServer(
+					(server) -> server.opaqueToken((token) -> token.introspector(new MetricsToken(metrics.token()))))
+			.build();
+	}
+
 	@Bean
 	SecurityFilterChain api(HttpSecurity http) throws Exception {
 		return http
@@ -73,7 +94,7 @@ class SecurityConfiguration {
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/users", "/api/login")
 				.permitAll()
-				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/actuator/health")
+				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**")
 				.permitAll()
 				.requestMatchers("/api/cash-ins/**", "/api/cash-outs/**", "/api/counter/**")
 				.hasRole("AGENT")

@@ -149,6 +149,30 @@ A customer can spend 50,000 pesos a day and ask for 10 cash-out codes in 15 minu
 
 Tokens are signed with a random key by default, so a restart logs everyone out. To keep them valid, set `WALLET_JWT_SECRET` to the Base64 form of at least 32 random bytes.
 
+### Metrics
+
+Prometheus can read `/actuator/prometheus`. Until you set `WALLET_METRICS_TOKEN` to a secret of at least 32 characters, nobody can. Give Prometheus the same secret:
+
+```yaml
+scrape_configs:
+  - job_name: wallet-ledger
+    metrics_path: /actuator/prometheus
+    authorization:
+      credentials: <the secret>
+    static_configs:
+      - targets: ['localhost:8080']
+```
+
+Besides the usual numbers of Spring Boot, such as response times, it shows:
+
+| Metric | Counts |
+| --- | --- |
+| `wallet_ledger_transactions_total` | Transactions by `type`, such as `CASH_IN`. Only after the commit, and not again for a retry. |
+| `wallet_payments_refused_total` | Refused payments by `reason`, such as `InsufficientFunds` or `CodeNotAccepted` |
+| `wallet_ledger_mismatches` | Accounts whose balance did not match their entries last night. `NaN` until the first check. |
+
+### Maven behind an antivirus
+
 If Maven fails with `PKIX path building failed` on Windows, an antivirus is probably scanning HTTPS traffic. Make Java use the Windows trust store, then try again in the same PowerShell window:
 
 ```powershell
@@ -222,6 +246,7 @@ Business errors use the RFC 9457 problem format:
 - **Every request checks that the login still exists.** That costs one query per request. Without it, a stolen token would keep working until it expires.
 - **The entry list continues after a transaction, not at a page number.** Page numbers shift when money arrives, so entries would show up twice.
 - **Rate limits are counted in PostgreSQL.** They hold when several servers run, and they survive a restart.
+- **Metrics have their own token.** They show how much business the whole wallet does, so customers and agents can't read them. Prometheus is a program and not a user, so it gets a secret from the configuration instead of a login. The same rule covers everything under `/actuator` except the health check.
 - **The daily limit is per user, not per account.** A limit per account could be avoided by opening a second account. A lock on the user makes their transfers queue, so two at once cannot both use the last of the limit.
 - **Light and dark theme are the same list of named colors.** A test calculates the contrast of text in both, so a new color cannot make it hard to read.
 - **The web page keeps its token in `sessionStorage`.** It is sent in a header, so there is no cookie for another site to abuse (CSRF). The risk is an injected script, which the Content Security Policy blocks.
@@ -231,6 +256,7 @@ Business errors use the RFC 9457 problem format:
 
 - Anyone can lock a mobile number out of logging in for 15 minutes, by entering wrong passwords for it.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
+- The counters in the metrics start at zero after a restart, and each server has its own. Prometheus handles both, but for exact numbers, ask the ledger.
 - The web page uses only the first account of each user, although the API allows more.
 - Pesos are the only currency.
 

@@ -24,6 +24,9 @@ public final class WalletApi {
 
 	public static final String PASSWORD = "correct-horse-battery";
 
+	/** For the monitoring system, which is not a user. */
+	public static final String METRICS_TOKEN = "metrics-token-for-tests-0123456789";
+
 	private final MockMvcTester mvc;
 
 	private final Map<String, Person> people = new ConcurrentHashMap<>();
