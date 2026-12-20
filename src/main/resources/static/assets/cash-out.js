@@ -1,5 +1,5 @@
-import { createCashOutCode } from './api.js';
-import { onAction, render, show, showFieldErrors, showNotice } from './dom.js';
+import { cancelCashOutCode, createCashOutCode } from './api.js';
+import { onAction, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import { onSubmit } from './form.js';
 import { AMOUNT_ERROR, parseAmount, showPesos, showTime } from './format.js';
 
@@ -33,5 +33,13 @@ function showCode(slot, { code, amount, expiresAt }, onClose) {
     terms: `For ${showPesos(amount)}, until ${showTime(expiresAt)}.`,
   });
   onAction(view, 'close', onClose);
+  onAction(view, 'cancel', (event) => whileBusy(event.currentTarget, async () => {
+    try {
+      await cancelCashOutCode();
+      onClose();
+    } catch {
+      showNotice(view, 'The code may still work. Check your connection, then cancel it again.');
+    }
+  }));
   show(slot, view);
 }

@@ -259,6 +259,44 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerCancelsACode() {
+		UUID account = this.wallet.openAccountWith("Cash Regret", "1000.00");
+		logInAs("Cash Regret");
+		button("Cash out").click();
+		field("Amount").fill("400");
+		button("Get a code").click();
+		String code = this.page.locator(".cash-code").innerText().replace(" ", "");
+
+		button("Cancel this code").click();
+
+		assertThat(button("Send money")).isVisible();
+		this.wallet.cashOut(WalletApi.newKey(), "Cash Regret", code);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
+	}
+
+	@Test
+	void aCodeThatCouldNotBeCancelledStaysOnThePage() {
+		this.wallet.openAccountWith("Cash Offline", "1000.00");
+		logInAs("Cash Offline");
+		button("Cash out").click();
+		field("Amount").fill("400");
+		button("Get a code").click();
+		this.page.route("**/api/cash-out-codes", (route) -> {
+			if (route.request().method().equals("DELETE")) {
+				route.abort();
+			}
+			else {
+				route.resume();
+			}
+		});
+
+		button("Cancel this code").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("The code may still work");
+		assertThat(this.page.locator(".cash-code")).isVisible();
+	}
+
+	@Test
 	void aCashOutWithALostReplyIsPaidOutOnce() {
 		UUID account = this.wallet.openAccountWith("Cash Retry", "1000.00");
 		String code = WalletApi.read(this.wallet.cashOutCodeAs("Cash Retry", account, "400.00"), "$.code");

@@ -311,10 +311,14 @@
   <template id="cash-out-code">
     <div class="slip slip-receipt">
       <h2 tabindex="-1">Your cash-out code</h2>
+      <p class="notice" role="alert" hidden></p>
       <p class="cash-code" data-text="code"></p>
       <p data-text="terms"></p>
       <p class="aside">Tell it only to the agent, when you are at the counter. Anyone with this code and your mobile number can take the money.</p>
-      <button type="button" class="primary" data-action="close">Done</button>
+      <div class="actions">
+        <button type="button" class="primary" data-action="close">Done</button>
+        <button type="button" class="secondary" data-action="cancel">Cancel this code</button>
+      </div>
     </div>
   </template>
 

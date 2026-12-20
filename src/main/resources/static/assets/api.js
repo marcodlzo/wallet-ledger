@@ -141,6 +141,10 @@ export function createCashOutCode(accountId, amount) {
   return request('POST', '/cash-out-codes', { accountId, amount });
 }
 
+export function cancelCashOutCode() {
+  return request('DELETE', '/cash-out-codes');
+}
+
 export function payOut(details, idempotencyKey) {
   return request('POST', '/cash-outs', details, { 'Idempotency-Key': idempotencyKey });
 }
