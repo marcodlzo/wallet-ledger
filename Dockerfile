@@ -1,11 +1,11 @@
-FROM eclipse-temurin:21-jdk AS build
+# Has Maven inside. The wrapper would download it on each build, which Maven Central sometimes refuses.
+FROM maven:3.10-eclipse-temurin-21 AS build
 WORKDIR /build
-COPY .mvn .mvn
-COPY mvnw pom.xml ./
+COPY pom.xml ./
 # Cached until pom.xml changes, so a code change does not download the libraries again.
-RUN ./mvnw -B -ntp dependency:go-offline
+RUN mvn -B -ntp dependency:go-offline
 COPY src/main src/main
-RUN ./mvnw -B -ntp package -Dmaven.test.skip=true \
+RUN mvn -B -ntp package -Dmaven.test.skip=true \
  && java -Djarmode=tools -jar target/*.jar extract --layers --destination extracted --application-filename application.jar
 
 FROM eclipse-temurin:21-jre
