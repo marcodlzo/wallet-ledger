@@ -135,7 +135,8 @@ class CashOutApiTest {
 	void anExpiredCodeIsRefused() {
 		UUID account = this.wallet.openAccountWith("Payout Late", "1000.00");
 		String code = newCode("Payout Late", account, "100.00");
-		expire(account, "0 hours");
+		// The clock of the database can be a little ahead of the one of the application.
+		expire(account, "1 minute");
 
 		MvcTestResult cashOut = this.wallet.cashOut(newKey(), "Payout Late", code);
 
