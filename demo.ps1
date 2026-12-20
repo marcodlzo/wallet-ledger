@@ -101,3 +101,6 @@ Show-Refusal { Send-Request POST '/cash-outs' $agent $cashOut ([guid]::NewGuid()
 Write-Host '11. History of Ana, newest first'
 (Send-Request GET "/accounts/$($ana.Account)/entries" $ana.Token).items |
     Format-Table type, amount, balanceAfter, createdAt -AutoSize
+
+Write-Host '12. Cash drawer of the agent today'
+Send-Request GET '/counter/today' $agent | Format-List
