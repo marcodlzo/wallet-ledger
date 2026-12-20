@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/marcodlzo/wallet-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/marcodlzo/wallet-ledger/actions/workflows/ci.yml)
 
-An e-wallet: register, cash in, and send pesos to a mobile number. The interesting part is what happens when things go wrong. Two transfers race for the same balance, a phone loses signal and retries, or someone tries to spend another user's money.
+An e-wallet: register, cash in, send pesos to a mobile number, and cash out. The interesting part is what happens when things go wrong. Two transfers race for the same balance, a phone loses signal and retries, or someone tries to spend another user's money.
 
 ![The wallet as an open passbook: the balance on the left page, the ledger entries on the right page](docs/wallet.png)
 
@@ -21,12 +21,13 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Spending or viewing another user's money | Every request is checked against the owner of the account. | `LedgerApiTest`, `AccountApiTest` |
 | Users creating money for themselves | Only an agent can cash in, and nobody can become an agent through the API. | `LedgerApiTest` |
 | Guessed passwords | After 5 wrong passwords, a mobile number is locked for 15 minutes. | `SessionApiTest`, `WebAppTest` |
-| A stolen login | A user can send at most 50,000 pesos a day, over all their accounts. | `DailyLimitTest`, `ConcurrentTransferTest` |
+| A stolen login | A user can send and cash out at most 50,000 pesos a day, over all their accounts. | `DailyLimitTest`, `ConcurrentTransferTest` |
 | A lost phone | The user can log out any device, or all others by changing the password. The token stops working at once. | `SessionApiTest`, `WebAppTest` |
 | Forged or expired tokens | Tokens are signed, and expire after 30 minutes. | `AccessTokenTest` |
 | Injected scripts that steal a token | Names are shown as text, and the browser only runs scripts from this app. | `WebAppTest`, `WebPageTest` |
 | A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text. | `CsvTest`, `StatementApiTest` |
 | A cash-in for the wrong amount or person | The agent can take it back for 24 hours, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
+| A cash-out that the customer did not agree to | The agent needs a code from the customer. It works once, for 10 minutes, and 5 wrong codes lock it. | `CashOutApiTest`, `WebAppTest` |
 | A balance changed by hand | Every night, all balances are compared with their entries. A mismatch is logged and counted. | `LedgerCheckTest` |
 | Money appearing or disappearing | The entries of each transaction must sum to zero. PostgreSQL checks this at commit. | `LedgerIntegrityTest` |
 | Edited history | Database triggers reject updates and deletes on the ledger tables. | `LedgerIntegrityTest` |
@@ -39,14 +40,15 @@ This is what a customer sees when the reply to a payment is lost:
 
 - `users` holds customers and cash-in agents. Passwords are stored as PBKDF2 hashes.
 - `accounts` holds the owner and current balance of each account.
-- `ledger_transactions` holds one row per cash-in, transfer or reversal, with its idempotency key.
+- `ledger_transactions` holds one row per cash-in, transfer, cash-out or reversal, with its idempotency key.
 - `ledger_entries` holds the two sides of each transaction. A transfer of 100.00 is one entry of -100.00 and one of +100.00.
+- `cash_out_codes` holds a hash of each code that a customer asked for.
 - `sessions` holds one row per login. A token only works while its row exists.
 - `rate_limits` counts recent login attempts and recipient lookups.
 
 The balance on `accounts` is a stored copy, so reading it does not add up the whole history. A test checks that the copy always equals the sum of the entries.
 
-Cash-ins need another side too, so they debit an internal "cash-in clearing" account. The API never exposes that account.
+Cash needs another side too. A cash-in debits an internal clearing account, and a cash-out credits it. The API never exposes that account.
 
 ## Run it
 
@@ -123,9 +125,12 @@ $env:MAVEN_OPTS = '-Djavax.net.ssl.trustStoreType=Windows-ROOT'
 | GET | `/api/cash-ins` | Agent | List your latest cash-ins |
 | POST | `/api/cash-ins/{id}/reversal` | Agent | Take back a cash-in that was wrong |
 | POST | `/api/transfers` | Owner | Send money to another account, with an optional `note` |
-| GET | `/api/transfer-limit` | User | Show how much you can still send today |
+| GET | `/api/recent-recipients` | User | List the last 5 people you sent money to |
+| POST | `/api/cash-out-codes` | Owner | Get a code to exchange for cash |
+| POST | `/api/cash-outs` | Agent | Exchange the code of a customer for cash |
+| GET | `/api/transfer-limit` | User | Show how much you can still send or cash out today |
 
-Send the token as `Authorization: Bearer <token>`. Cash-ins, reversals and transfers also require an `Idempotency-Key` header. Use a new key for each payment, and the same key when you retry it.
+Send the token as `Authorization: Bearer <token>`. Cash-ins, cash-outs, reversals and transfers also require an `Idempotency-Key` header. Use a new key for each payment, and the same key when you retry it.
 
 ```bash
 curl -X POST localhost:8080/api/transfers \
@@ -134,6 +139,8 @@ curl -X POST localhost:8080/api/transfers \
   -H 'Content-Type: application/json' \
   -d '{"fromAccountId":"<id>","toAccountId":"<id>","amount":"120.75"}'
 ```
+
+Every response has an `X-Request-Id` header. The same id is on each log line of that request.
 
 Business errors use the RFC 9457 problem format:
 
@@ -144,8 +151,8 @@ Business errors use the RFC 9457 problem format:
 | 403 | Something only agents can do |
 | 404 | The account or cash-in does not exist or belongs to someone else, or no account uses the mobile number |
 | 409 | The mobile number is already registered, or the cash-in was already reversed |
-| 422 | Insufficient funds, the daily limit, a reversal after 24 hours, a wrong current password, or a key that was already used for a different request |
-| 429 | Too many login attempts or recipient lookups. `Retry-After` says how many seconds to wait. |
+| 422 | Insufficient funds, the daily limit, a reversal after 24 hours, a cash-out code that is not accepted, a wrong current password, or a key that was already used for a different request |
+| 429 | Too many login attempts, recipient lookups or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
 
 ## Design choices
 
@@ -156,6 +163,7 @@ Business errors use the RFC 9457 problem format:
 - **Other users' accounts look missing, not forbidden.** A 403 would confirm that the account exists.
 - **Mobile numbers stay out of URLs.** URLs end up in server and proxy logs, so the recipient lookup is a POST.
 - **Every request checks that the login still exists.** That costs one query per request. Without it, a stolen token would keep working until it expires.
+- **The entry list continues after a transaction, not at a page number.** Page numbers shift when money arrives, so entries would show up twice.
 - **Rate limits are counted in PostgreSQL.** They hold when several servers run, and they survive a restart.
 - **The daily limit is per user, not per account.** A limit per account could be avoided by opening a second account. A lock on the user makes their transfers queue, so two at once cannot both use the last of the limit.
 - **The web page keeps its token in `sessionStorage`.** It is sent in a header, so there is no cookie for another site to abuse (CSRF). The risk is an injected script, which the Content Security Policy blocks.
@@ -165,7 +173,7 @@ Business errors use the RFC 9457 problem format:
 
 - Anyone can lock a mobile number out of logging in for 15 minutes, by entering wrong passwords for it.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
-- Every cash-in locks the same clearing account, so cash-ins run one at a time. At high volume, that account would be split into several.
+- Every cash-in and cash-out locks the same clearing account, so they run one at a time. At high volume, that account would be split into several.
 - The web page uses only the first account of each user, although the API allows more.
 - Pesos are the only currency.
 
