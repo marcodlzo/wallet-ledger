@@ -33,6 +33,9 @@ class LoginActivityApiTest {
 	WalletApi wallet;
 
 	@Autowired
+	LoginActivityService activity;
+
+	@Autowired
 	JdbcClient jdbc;
 
 	@Autowired
@@ -144,6 +147,25 @@ class LoginActivityApiTest {
 		MvcTestResult login = this.wallet.loginWithBrowser("x".repeat(5000), this.mobileNumber, PASSWORD);
 
 		assertThat(attempts(login, "$[*].device")).containsExactly("x".repeat(200));
+	}
+
+	@Test
+	void theNightlyCleanupDeletesOnlyOldAttempts() {
+		MvcTestResult login = this.wallet.loginWithBrowser("Today", this.mobileNumber, PASSWORD);
+		for (int daysAgo : List.of(29, 31)) {
+			this.jdbc.sql("""
+					INSERT INTO login_attempts (id, user_id, successful, device, known_device, attempted_at)
+					VALUES (gen_random_uuid(), :userId, false, :device, false, now() - :days * interval '1 day')
+					""")
+				.param("userId", userIdOf(login))
+				.param("device", daysAgo + " days ago")
+				.param("days", daysAgo)
+				.update();
+		}
+
+		this.activity.deleteOld();
+
+		assertThat(attempts(login, "$[*].device")).containsExactly("Today", "29 days ago");
 	}
 
 	private void waitForAttempts(MvcTestResult login, int count) {

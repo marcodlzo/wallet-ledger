@@ -1,12 +1,17 @@
 package com.example.wallet.user;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class LoginActivityService {
 
+	private static final Log logger = LogFactory.getLog(LoginActivityService.class);
+
 	private static final Limit LATEST = Limit.of(10);
+
+	private static final Duration KEPT = Duration.ofDays(30);
 
 	private final LoginAttemptRepository attempts;
 
@@ -47,6 +56,14 @@ class LoginActivityService {
 				.stream())
 			.sorted(Comparator.comparing(LoginAttempt::getAttemptedAt).reversed())
 			.toList();
+	}
+
+	/** Long enough to notice something, also for people who do not look every week. */
+	@Scheduled(cron = "0 10 3 * * *", zone = "Asia/Manila")
+	@Transactional
+	public void deleteOld() {
+		int deleted = this.attempts.deleteOlderThan(Instant.now().minus(KEPT));
+		logger.info("Deleted " + deleted + " old login attempts");
 	}
 
 }
