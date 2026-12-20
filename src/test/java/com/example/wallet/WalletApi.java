@@ -143,6 +143,17 @@ public final class WalletApi {
 				"{\"mobileNumber\":\"%s\",\"code\":\"%s\"}".formatted(mobileNumberOf(customer), code));
 	}
 
+	/** The owner of the account asks another person to send money to it. */
+	public MvcTestResult askForMoney(String idempotencyKey, UUID accountId, String payer, String amount, String note) {
+		return askForMoneyWithToken(tokenOf(this.accountOwners.get(accountId)), idempotencyKey,
+				"{\"accountId\":\"%s\",\"mobileNumber\":\"%s\",\"amount\":\"%s\",\"note\":\"%s\"}".formatted(accountId,
+						mobileNumberOf(payer), amount, note));
+	}
+
+	public MvcTestResult askForMoneyWithToken(String token, String idempotencyKey, String json) {
+		return postJson("/api/money-requests", token, idempotencyKey, json);
+	}
+
 	public UUID agentId() {
 		return UUID.fromString(read(getAsAgent("/api/me"), "$.id"));
 	}

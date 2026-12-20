@@ -1,0 +1,57 @@
+package com.example.wallet.moneyrequest;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+import com.example.wallet.money.Money;
+import com.example.wallet.moneyrequest.MoneyRequestService.RequestDetails;
+import com.example.wallet.moneyrequest.MoneyRequestService.RequestLists;
+import com.example.wallet.security.CurrentUserId;
+import com.example.wallet.user.User;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/money-requests")
+class MoneyRequestController {
+
+	private final MoneyRequestService requests;
+
+	MoneyRequestController(MoneyRequestService requests) {
+		this.requests = requests;
+	}
+
+	@PostMapping
+	@ResponseStatus(HttpStatus.CREATED)
+	RequestDetails ask(@CurrentUserId UUID userId,
+			@RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey,
+			@Valid @RequestBody AskRequest request) {
+		String note = (request.note() == null || request.note().isBlank()) ? null : request.note().strip();
+		return this.requests.ask(userId, idempotencyKey, request.accountId(), request.mobileNumber(),
+				Money.ofPesos(request.amount()), note);
+	}
+
+	@GetMapping
+	RequestLists list(@CurrentUserId UUID userId) {
+		return this.requests.listFor(userId);
+	}
+
+	record AskRequest(@NotNull UUID accountId, @NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,
+			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
+			@Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*") String note) {
+	}
+
+}

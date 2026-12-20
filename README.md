@@ -207,6 +207,8 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | POST | `/api/cash-ins/{id}/reversal` | Agent | Take back a cash-in that was wrong |
 | POST | `/api/transfers` | Owner | Send money to another account, with an optional `note` |
 | GET | `/api/recent-recipients` | User | List the last 5 people you sent money to |
+| POST | `/api/money-requests` | Owner | Ask the person with a mobile number for money, with an optional `note` |
+| GET | `/api/money-requests` | User | List the open requests to you, and the requests by you |
 | POST | `/api/cash-out-codes` | Owner | Get a code to exchange for cash |
 | GET | `/api/cash-out-codes/{id}` | Owner | Show whether the code was used |
 | DELETE | `/api/cash-out-codes` | User | Cancel your code |

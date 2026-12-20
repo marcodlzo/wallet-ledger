@@ -10,6 +10,7 @@ import com.example.wallet.ledger.IdempotencyKeyReusedException;
 import com.example.wallet.ledger.InsufficientFundsException;
 import com.example.wallet.ledger.ReversalTooLateException;
 import com.example.wallet.ledger.SameAccountTransferException;
+import com.example.wallet.moneyrequest.SelfRequestException;
 import com.example.wallet.ratelimit.RateLimitedException;
 import com.example.wallet.user.InvalidLoginException;
 import com.example.wallet.user.MobileNumberTakenException;
@@ -60,6 +61,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(SameAccountTransferException ex) {
 		return problem(HttpStatus.BAD_REQUEST, "Same account", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(SelfRequestException ex) {
+		return problem(HttpStatus.BAD_REQUEST, "Same person", ex);
 	}
 
 	@ExceptionHandler

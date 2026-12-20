@@ -1,0 +1,108 @@
+package com.example.wallet.moneyrequest;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import com.example.wallet.account.AccountService;
+import com.example.wallet.account.RecipientNotFoundException;
+import com.example.wallet.ledger.IdempotencyKeyReusedException;
+import com.example.wallet.money.Money;
+import com.example.wallet.moneyrequest.MoneyRequestRepository.RequestAndPerson;
+import com.example.wallet.user.User;
+import com.example.wallet.user.UserService;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Service;
+
+@Service
+class MoneyRequestService {
+
+	private static final Duration LIFETIME = Duration.ofDays(7);
+
+	/** Long enough to notice that a request was declined or expired. */
+	private static final Duration LISTED_AFTER_END = Duration.ofDays(3);
+
+	private static final Limit LISTED = Limit.of(50);
+
+	private final MoneyRequestRepository requests;
+
+	private final AccountService accounts;
+
+	private final UserService users;
+
+	MoneyRequestService(MoneyRequestRepository requests, AccountService accounts, UserService users) {
+		this.requests = requests;
+		this.accounts = accounts;
+		this.users = users;
+	}
+
+	/**
+	 * @param accountId where the money should go
+	 * @param note shown to both people, or null
+	 */
+	RequestDetails ask(UUID userId, String idempotencyKey, UUID accountId, String mobileNumber, Money amount,
+			String note) {
+		this.accounts.getOwnedBy(userId, accountId);
+		User payer = findPayer(mobileNumber);
+		if (payer.getId().equals(userId)) {
+			throw new SelfRequestException();
+		}
+		MoneyRequest request = save(
+				new MoneyRequest(userId, idempotencyKey, accountId, payer.getId(), amount, note, LIFETIME));
+		return RequestDetails.from(request, payer, Instant.now());
+	}
+
+	RequestLists listFor(UUID userId) {
+		Instant now = Instant.now();
+		return new RequestLists(describe(this.requests.findOpenTo(userId, now, LISTED), now),
+				describe(this.requests.findLatestBy(userId, now.minus(LISTED_AFTER_END), LISTED), now));
+	}
+
+	/** Someone without an account can't pay, and the agent of a counter has none. */
+	private User findPayer(String mobileNumber) {
+		return this.users.findByMobileNumber(mobileNumber)
+			.filter((user) -> !this.accounts.listOwnedBy(user.getId()).isEmpty())
+			.orElseThrow(RecipientNotFoundException::new);
+	}
+
+	/** A retry after a lost reply gets the first request again. */
+	private MoneyRequest save(MoneyRequest request) {
+		try {
+			return this.requests.saveAndFlush(request);
+		}
+		catch (DataIntegrityViolationException ex) {
+			MoneyRequest first = this.requests
+				.findByRequesterIdAndIdempotencyKey(request.getRequesterId(), request.getIdempotencyKey())
+				.orElseThrow(() -> ex);
+			if (!first.asksForTheSameAs(request)) {
+				throw new IdempotencyKeyReusedException();
+			}
+			return first;
+		}
+	}
+
+	private static List<RequestDetails> describe(List<RequestAndPerson> found, Instant now) {
+		return found.stream().map((row) -> RequestDetails.from(row.request(), row.person(), now)).toList();
+	}
+
+	/** @param person masked name of the other person */
+	record RequestDetails(UUID id, String person, Money amount, String note, MoneyRequest.Status status,
+			Instant createdAt, Instant expiresAt) {
+
+		static RequestDetails from(MoneyRequest request, User person, Instant now) {
+			return new RequestDetails(request.getId(), person.maskedName(), request.getAmount(), request.getNote(),
+					request.statusAt(now), request.getCreatedAt(), request.getExpiresAt());
+		}
+
+	}
+
+	/**
+	 * @param toYou what others ask from this user, as long as it can be paid
+	 * @param byYou what this user asked for, also for a few days after it was paid, declined or expired
+	 */
+	record RequestLists(List<RequestDetails> toYou, List<RequestDetails> byYou) {
+	}
+
+}
