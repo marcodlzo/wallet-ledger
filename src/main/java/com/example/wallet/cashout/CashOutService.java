@@ -1,12 +1,8 @@
 package com.example.wallet.cashout;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +13,7 @@ import com.example.wallet.ledger.LedgerService;
 import com.example.wallet.ledger.Receipt;
 import com.example.wallet.money.Money;
 import com.example.wallet.ratelimit.RateLimiter;
+import com.example.wallet.security.Sha256;
 import com.example.wallet.user.User;
 import com.example.wallet.user.UserService;
 import org.apache.commons.logging.Log;
@@ -133,13 +130,7 @@ class CashOutService {
 	 * database from trying all codes, but a code is worthless after 10 minutes.
 	 */
 	private static String hash(UUID userId, String code) {
-		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			return HexFormat.of().formatHex(digest.digest((userId + ":" + code).getBytes(StandardCharsets.UTF_8)));
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("Every Java platform has SHA-256", ex);
-		}
+		return Sha256.hex(userId + ":" + code);
 	}
 
 	record NewCode(UUID id, String code, Money amount, Instant expiresAt) {
