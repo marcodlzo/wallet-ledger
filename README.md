@@ -85,7 +85,7 @@ sequenceDiagram
 
 The balance on `accounts` is a stored copy, so reading it does not add up the whole history. A test checks that the copy always equals the sum of the entries.
 
-Cash needs another side too. A cash-in debits an internal clearing account, and a cash-out credits it. The API never exposes that account.
+Cash needs another side too. A cash-in debits an internal clearing account, and a cash-out credits one. There are eight of them, and the API never exposes them.
 
 ## Run it
 
@@ -215,6 +215,7 @@ Business errors use the RFC 9457 problem format:
 - **Row locks, not optimistic locking.** When many payments hit one account, optimistic locking makes most of them fail and retry. Row locks make them queue.
 - **Failed transfers release their key.** The key is rolled back with the transfer. A user can top up and retry the same payment.
 - **Mistakes are corrected, never deleted.** A reversal is a new transaction that points to the wrong one. A unique constraint on that link makes a second reversal impossible.
+- **Cash-ins and cash-outs share eight clearing accounts.** A payment locks its accounts until it commits, so with a single clearing account they would run one at a time. Each one picks an account at random, and two at once only wait for each other if they pick the same one. A reversal uses the account of its cash-in.
 - **Rules live in PostgreSQL as well as Java.** A bug in the application, or a manual SQL fix, still cannot unbalance the ledger.
 - **Other users' accounts look missing, not forbidden.** A 403 would confirm that the account exists.
 - **Mobile numbers stay out of URLs.** URLs end up in server and proxy logs, so the recipient lookup is a POST.
@@ -230,7 +231,6 @@ Business errors use the RFC 9457 problem format:
 
 - Anyone can lock a mobile number out of logging in for 15 minutes, by entering wrong passwords for it.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
-- Every cash-in and cash-out locks the same clearing account, so they run one at a time. At high volume, that account would be split into several.
 - The web page uses only the first account of each user, although the API allows more.
 - Pesos are the only currency.
 

@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LedgerService {
 
-	/** The other side of everything that happens at a counter. Created by the first database migration. */
+	/** The first of the {@link CashAccounts}, and the only one before they were split. */
 	public static final UUID CASH_ACCOUNT = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
 	private static final Duration REVERSAL_PERIOD = Duration.ofHours(24);
@@ -67,7 +67,9 @@ public class LedgerService {
 			.findByIdAndRequestedByAndType(cashInId, agentId, TransactionType.CASH_IN)
 			.orElseThrow(() -> new CashInNotFoundException(cashInId));
 		UUID customerAccount = this.entries.findReceivingAccount(cashInId);
-		return post(Posting.reversal(agentId, idempotencyKey, customerAccount, cashIn), (source, target, now) -> {
+		UUID cashAccount = this.entries.findPayingAccount(cashInId);
+		Posting reversal = Posting.reversal(agentId, idempotencyKey, customerAccount, cashAccount, cashIn);
+		return post(reversal, (source, target, now) -> {
 			if (!isInTimeToReverse(cashIn.getCreatedAt(), now)) {
 				throw new ReversalTooLateException(REVERSAL_PERIOD);
 			}

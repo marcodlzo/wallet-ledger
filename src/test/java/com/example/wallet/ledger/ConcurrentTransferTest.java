@@ -4,10 +4,12 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -20,6 +22,7 @@ import com.example.wallet.money.Money;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 @Timeout(60)
@@ -32,6 +35,9 @@ class ConcurrentTransferTest {
 
 	@Autowired
 	WalletApi wallet;
+
+	@Autowired
+	TransactionTemplate transaction;
 
 	@Test
 	void neverSpendsTheSameMoneyTwice() throws Exception {
@@ -106,6 +112,56 @@ class ConcurrentTransferTest {
 		assertThat(outcomes).filteredOn(Receipt.class::isInstance).hasSize(1);
 		assertThat(outcomes).filteredOn(AlreadyReversedException.class::isInstance).hasSize(9);
 		assertThat(this.wallet.balanceOf(ana)).isEqualTo("100.00");
+	}
+
+	/** Both change an internal account too. With only one of those, the second would wait for the first. */
+	@Test
+	void aCashInDoesNotWaitForTheCashInOfSomeoneElse() throws Exception {
+		UUID agent = this.wallet.agentId();
+		UUID ana = this.wallet.openAccount("Ana");
+		List<UUID> others = new ArrayList<>();
+		for (int i = 0; i < 8; i++) {
+			others.add(this.wallet.openAccount("Ben"));
+		}
+
+		try (ExecutorService executor = Executors.newFixedThreadPool(others.size())) {
+			this.transaction.executeWithoutResult((status) -> {
+				this.ledger.cashIn(agent, newKey(), ana, TEN_PESOS);
+				// Not committed yet, so all its locks are held. One in eight of the others picks the same account.
+				CompletableFuture<?>[] cashIns = others.stream()
+					.map((account) -> CompletableFuture
+						.runAsync(() -> this.ledger.cashIn(agent, newKey(), account, TEN_PESOS), executor))
+					.toArray(CompletableFuture[]::new);
+				assertThat(CompletableFuture.anyOf(cashIns)).succeedsWithin(Duration.ofSeconds(10));
+			});
+		}
+
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("10.00");
+		assertThat(others).allSatisfy((account) -> assertThat(this.wallet.balanceOf(account)).isEqualTo("10.00"));
+	}
+
+	@Test
+	void everyKindOfPaymentAtOnceDoesNotDeadlock() throws Exception {
+		UUID ana = this.wallet.openAccountWith("Ana", "1000.00");
+		UUID ben = this.wallet.openAccountWith("Ben", "1000.00");
+		UUID agent = this.wallet.agentId();
+		List<UUID> wrong = new ArrayList<>();
+		for (int i = 0; i < 10; i++) {
+			wrong.add(this.ledger.cashIn(agent, newKey(), ana, TEN_PESOS).transactionId());
+		}
+
+		List<Object> outcomes = runTogether(50, (i) -> switch (i % 5) {
+			case 0 -> this.ledger.cashIn(agent, newKey(), ben, TEN_PESOS);
+			case 1 -> this.ledger.cashOut(agent, newKey(), this.wallet.userId("Ana"), ana, TEN_PESOS, () -> {
+			});
+			case 2 -> this.ledger.transfer(this.wallet.userId("Ana"), newKey(), ana, ben, TEN_PESOS, null);
+			case 3 -> this.ledger.transfer(this.wallet.userId("Ben"), newKey(), ben, ana, TEN_PESOS, null);
+			default -> this.ledger.reverseCashIn(agent, newKey(), wrong.get(i / 5));
+		});
+
+		assertThat(outcomes).hasSize(50).allMatch(Receipt.class::isInstance);
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("900.00");
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1100.00");
 	}
 
 	/** Runs all tasks at once and returns each result, or the exception it threw. */

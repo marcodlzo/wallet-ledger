@@ -58,7 +58,10 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 	@Query("select e.accountId from LedgerEntry e where e.transaction.id = :transactionId and e.amount > 0")
 	UUID findReceivingAccount(UUID transactionId);
 
-	/** The entries of the customers, not those of the clearing account on the other side. */
+	@Query("select e.accountId from LedgerEntry e where e.transaction.id = :transactionId and e.amount < 0")
+	UUID findPayingAccount(UUID transactionId);
+
+	/** The entries of the customers, not those of the clearing accounts on the other side. */
 	@Query("""
 			select t.id as transactionId, t.type as type, t.amount as amount, t.createdAt as createdAt,
 			       u as customer, reversal.id as reversalId
