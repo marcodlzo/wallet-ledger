@@ -108,6 +108,8 @@ $env:MAVEN_OPTS = '-Djavax.net.ssl.trustStoreType=Windows-ROOT'
 
 ## API
 
+While the app runs, http://localhost:8080/swagger-ui.html describes every request and lets you try it.
+
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
 | POST | `/api/users` | Anyone | Register with a Philippine mobile number |

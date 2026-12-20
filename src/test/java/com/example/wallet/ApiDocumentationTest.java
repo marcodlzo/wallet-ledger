@@ -9,14 +9,19 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 @IntegrationTest
 class ApiDocumentationTest {
+
+	@Autowired
+	MockMvcTester mvc;
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -31,6 +36,35 @@ class ApiDocumentationTest {
 			.toList();
 
 		assertThat(listed).containsExactlyInAnyOrderElementsOf(endpoints());
+	}
+
+	@Test
+	void theDocumentationCanBeReadWithoutLogin() {
+		assertThat(this.mvc.get().uri("/v3/api-docs")).hasStatusOk();
+		assertThat(this.mvc.get().uri("/swagger-ui/index.html")).hasStatusOk();
+	}
+
+	@Test
+	void theDocumentationSaysHowToLogIn() {
+		assertThat(this.mvc.get().uri("/v3/api-docs")).bodyJson()
+			.extractingPath("$.components.securitySchemes.token.scheme")
+			.isEqualTo("bearer");
+	}
+
+	@Test
+	void amountsAreDocumentedAsText() throws Exception {
+		assertThat(read("$.components.schemas.Receipt.properties.amount.type").toString()).isEqualTo("string");
+	}
+
+	@Test
+	void valuesFromTheTokenAreNotDocumentedAsParameters() throws Exception {
+		assertThat((List<?>) read("$.paths['/api/transfers'].post.parameters[*].name")).hasSize(1)
+			.first()
+			.isEqualTo("Idempotency-Key");
+	}
+
+	private Object read(String path) throws Exception {
+		return JsonPath.read(this.mvc.get().uri("/v3/api-docs").exchange().getResponse().getContentAsString(), path);
 	}
 
 	private List<String> endpoints() {

@@ -209,6 +209,14 @@ class WebAppTest {
 	}
 
 	@Test
+	void theApiDocumentationOpens() {
+		this.page.navigate("http://localhost:" + this.port + "/swagger-ui.html");
+
+		assertThat(this.page.getByText("/api/recipient-lookups")).isVisible(SOON);
+		assertThat(button("Authorize")).isVisible();
+	}
+
+	@Test
 	void theCounterAddsUpTheCashDrawer() {
 		this.wallet.openAccountWith("Drawer Customer", "1.00");
 		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);

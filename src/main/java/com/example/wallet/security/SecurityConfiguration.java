@@ -12,6 +12,7 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -40,6 +41,23 @@ class SecurityConfiguration {
 	private static final String CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; "
 			+ "font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; "
 			+ "frame-ancestors 'none'";
+
+	/** Swagger UI needs inline styles. Only the documentation allows them, not the page that shows money. */
+	private static final String DOCUMENTATION_SECURITY_POLICY = CONTENT_SECURITY_POLICY
+		.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
+		.replace("img-src 'self'", "img-src 'self' data:");
+
+	@Bean
+	@Order(1)
+	SecurityFilterChain documentation(HttpSecurity http) throws Exception {
+		return http.securityMatcher("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
+			.csrf((csrf) -> csrf.disable())
+			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.headers((headers) -> headers
+				.contentSecurityPolicy((policy) -> policy.policyDirectives(DOCUMENTATION_SECURITY_POLICY)))
+			.authorizeHttpRequests((requests) -> requests.anyRequest().permitAll())
+			.build();
+	}
 
 	@Bean
 	SecurityFilterChain api(HttpSecurity http) throws Exception {
