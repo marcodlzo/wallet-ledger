@@ -1,6 +1,7 @@
 package com.example.wallet.ledger;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,5 +38,22 @@ interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, U
 			                              or (t.type = CASH_OUT and t.customerId = :userId))
 			""")
 	long sumOfSpendingSince(UUID userId, Instant start);
+
+	/** What an agent took in and paid out, from start until just before end. */
+	@Query("""
+			select t.type as type, sum(t.amount) as total from LedgerTransaction t
+			where t.requestedBy = :agentId and t.type in (CASH_IN, CASH_OUT, REVERSAL)
+			      and t.createdAt >= :start and t.createdAt < :end
+			group by t.type
+			""")
+	List<TypeTotal> sumAtCounter(UUID agentId, Instant start, Instant end);
+
+	interface TypeTotal {
+
+		TransactionType getType();
+
+		long getTotal();
+
+	}
 
 }

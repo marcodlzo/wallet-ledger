@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.example.wallet.ledger.CashDrawer.Totals;
 import com.example.wallet.ledger.LedgerEntryRepository.CounterEntry;
 import com.example.wallet.money.Money;
 import com.example.wallet.security.CurrentUserId;
@@ -21,8 +22,11 @@ class CounterController {
 
 	private final LedgerEntryRepository entries;
 
-	CounterController(LedgerEntryRepository entries) {
+	private final CashDrawer drawer;
+
+	CounterController(LedgerEntryRepository entries, CashDrawer drawer) {
 		this.entries = entries;
+		this.drawer = drawer;
 	}
 
 	@GetMapping("/entries")
@@ -32,6 +36,11 @@ class CounterController {
 			.stream()
 			.map((entry) -> CounterEntryResponse.from(entry, now))
 			.toList();
+	}
+
+	@GetMapping("/today")
+	Totals today(@CurrentUserId UUID agentId) {
+		return this.drawer.totalsOn(agentId, Instant.now());
 	}
 
 	/**
