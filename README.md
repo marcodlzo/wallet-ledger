@@ -149,6 +149,15 @@ This starts the app with an empty database and lets 50 customers pay at the same
 
 It prints the payments per second, the median time, the time within which 95% were answered, and the errors. Then it checks the ledger: each confirmed payment was recorded once, every balance equals its entries and what the customer counted, each transaction sums to zero, and so do all accounts together. One in ten payments is sent twice, like a phone that missed the reply does.
 
+The test showed that cash-ins and cash-outs were slow, because each of them locked the same clearing account. With eight clearing accounts, the counter handles three times as many. Both columns were measured on the same computer with 16 processor threads, with 50 customers and without errors:
+
+| | One clearing account | Eight, in the current version |
+| --- | --- | --- |
+| Cash-ins per second | 104 | 310 |
+| Cash-outs per second | 104 | 310 |
+| Median time of a cash-out | 251 ms | 83 ms |
+| Transfers per second, which use no clearing account | 905 | 872 |
+
 To change the load, add `-Dload.customers=100 -Dload.seconds=60`. Normal test runs and CI leave this test out. The customers, the app and the database share one computer, so compare results only with another run on the same computer.
 
 ### Settings
