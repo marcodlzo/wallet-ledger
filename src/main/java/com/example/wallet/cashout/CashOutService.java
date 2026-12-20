@@ -83,6 +83,10 @@ class CashOutService {
 		return new NewCode(code, amount, saved.getExpiresAt());
 	}
 
+	void cancelCode(UUID userId) {
+		this.transaction.executeWithoutResult((status) -> this.codes.expireAllOf(userId, Instant.now()));
+	}
+
 	/** Only 5 attempts for each customer, so a code of 6 digits can't be found by guessing. */
 	PaidOut cashOut(UUID agentId, String idempotencyKey, String mobileNumber, String code) {
 		String attemptKey = "cash-out:" + mobileNumber;

@@ -104,6 +104,20 @@ class CashOutApiTest {
 	}
 
 	@Test
+	void aCancelledCodeIsRefused() {
+		UUID account = this.wallet.openAccountWith("Payout Regret", "1000.00");
+		UUID other = this.wallet.openAccountWith("Payout Bystander", "1000.00");
+		String code = newCode("Payout Regret", account, "100.00");
+		String codeOfOther = newCode("Payout Bystander", other, "100.00");
+
+		assertThat(this.wallet.deleteWithToken(this.wallet.tokenOf("Payout Regret"), "/api/cash-out-codes"))
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Regret", code)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(this.wallet.cashOut(newKey(), "Payout Bystander", codeOfOther)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
 	void askingForCodesIsLimited() {
 		UUID account = this.wallet.openAccountWith("Payout Eager", "1000.00");
 		for (int i = 0; i < 10; i++) {

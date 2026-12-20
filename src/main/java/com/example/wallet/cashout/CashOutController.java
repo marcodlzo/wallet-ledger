@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -36,6 +37,13 @@ class CashOutController {
 	@ResponseStatus(HttpStatus.CREATED)
 	NewCode createCode(@CurrentUserId UUID userId, @Valid @RequestBody CodeRequest request) {
 		return this.cashOuts.createCode(userId, request.accountId(), Money.ofPesos(request.amount()));
+	}
+
+	/** Cancels the code of the customer. There is never more than one that works. */
+	@DeleteMapping("/api/cash-out-codes")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void cancelCode(@CurrentUserId UUID userId) {
+		this.cashOuts.cancelCode(userId);
 	}
 
 	/** Only for agents: see SecurityConfiguration. */
