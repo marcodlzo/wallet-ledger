@@ -516,13 +516,44 @@ class WebAppTest {
 
 	@Test
 	void saysHowLongToWaitAfterTooManyWrongPasswords() {
-		for (int i = 0; i < 5; i++) {
-			this.wallet.login(this.wallet.mobileNumberOf("Locked Out"), "not-the-password");
-		}
+		useUpTheAttemptsOfStrangers("Locked Out");
 
 		logInAs("Locked Out");
 
 		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("Too many attempts. Try again in 15 minutes.");
+	}
+
+	@Test
+	void strangersCannotLockOutPeopleWhoLoggedInOnThisDeviceBefore() {
+		this.wallet.openAccount("Shared Ana");
+		this.wallet.openAccount("Shared Ben");
+		for (String person : List.of("Shared Ana", "Shared Ben")) {
+			logInAs(person);
+			assertThat(heading(person)).isVisible();
+			button("Log out").click();
+			useUpTheAttemptsOfStrangers(person);
+		}
+
+		for (String person : List.of("Shared Ana", "Shared Ben")) {
+			logInAs(person);
+			assertThat(heading(person)).isVisible();
+			button("Log out").click();
+		}
+	}
+
+	@Test
+	void aSharedComputerDoesNotSayWhoLoggedInBefore() {
+		this.wallet.openAccount("Cafe Visitor");
+		logInAs("Cafe Visitor");
+		assertThat(heading("Cafe Visitor")).isVisible();
+		button("Log out").click();
+		assertThat(heading("Log in")).isVisible();
+
+		String stored = (String) this.page.evaluate("JSON.stringify(localStorage) + JSON.stringify(sessionStorage)");
+
+		assertThat(stored).contains("wallet.deviceTokens")
+			.doesNotContain("Cafe", this.wallet.userId("Cafe Visitor").toString(),
+					this.wallet.mobileNumberOf("Cafe Visitor").substring(3));
 	}
 
 	@Test
@@ -721,6 +752,12 @@ class WebAppTest {
 		field("Mobile number").fill(local(mobileNumber));
 		password().fill(password);
 		button("Log in").click();
+	}
+
+	private void useUpTheAttemptsOfStrangers(String person) {
+		for (int i = 0; i < 5; i++) {
+			this.wallet.login(this.wallet.mobileNumberOf(person), "not-the-password");
+		}
 	}
 
 	private void enterPayment(String recipient, String amount) {

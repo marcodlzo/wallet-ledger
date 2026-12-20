@@ -1,4 +1,6 @@
 const TOKEN = 'wallet.accessToken';
+const DEVICE_TOKENS = 'wallet.deviceTokens';
+const MAX_DEVICE_TOKENS = 5;
 const TIMEOUT_MS = 15_000;
 
 /** The server understood the request and refused it. Nothing was changed. */
@@ -79,8 +81,25 @@ function readProblem(text) {
 }
 
 export async function logIn(mobileNumber, password) {
-  const { accessToken } = await request('POST', '/login', { mobileNumber, password });
+  const details = { mobileNumber, password, deviceTokens: getDeviceTokens() };
+  const { accessToken, deviceToken } = await request('POST', '/login', details);
   sessionStorage.setItem(TOKEN, accessToken);
+  rememberDevice(deviceToken);
+}
+
+/**
+ * They show the server that people logged in on this device before, so strangers can't lock them
+ * out of it. They stay after a logout, but nobody can log in with them. Nothing here says whose
+ * they are, because the next person at a shared computer could read that.
+ */
+function getDeviceTokens() {
+  return localStorage.getItem(DEVICE_TOKENS)?.split(' ') ?? [];
+}
+
+/** Forgets the person who has not logged in here for the longest time if there are too many. */
+function rememberDevice(token) {
+  const others = getDeviceTokens().filter((other) => other !== token);
+  localStorage.setItem(DEVICE_TOKENS, [token, ...others].slice(0, MAX_DEVICE_TOKENS).join(' '));
 }
 
 export function register(fullName, mobileNumber, password) {
