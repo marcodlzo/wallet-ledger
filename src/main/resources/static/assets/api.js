@@ -141,6 +141,11 @@ export function createCashOutCode(accountId, amount) {
   return request('POST', '/cash-out-codes', { accountId, amount });
 }
 
+/** @returns OPEN, USED or EXPIRED */
+export async function getCashOutCodeStatus(id) {
+  return (await request('GET', `/cash-out-codes/${id}`)).status;
+}
+
 export function cancelCashOutCode() {
   return request('DELETE', '/cash-out-codes');
 }

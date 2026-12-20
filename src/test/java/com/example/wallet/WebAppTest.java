@@ -24,6 +24,7 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.Route;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +52,10 @@ import org.springframework.http.HttpStatus;
 class WebAppTest {
 
 	private static final String PAYMENTS = "**/api/transfers";
+
+	/** For what the page only finds out by asking the server every few seconds. */
+	private static final LocatorAssertions.IsVisibleOptions SOON = new LocatorAssertions.IsVisibleOptions()
+		.setTimeout(15_000);
 
 	private static Playwright playwright;
 
@@ -256,6 +261,37 @@ class WebAppTest {
 		enterCode("Cash Taker", code);
 		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Don’t pay out any cash");
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
+	}
+
+	@Test
+	void theCustomerSeesThatTheirCodeWasUsed() {
+		this.wallet.openAccountWith("Cash Watcher", "1000.00");
+		logInAs("Cash Watcher");
+		button("Cash out").click();
+		field("Amount").fill("400");
+		button("Get a code").click();
+		String code = this.page.locator(".cash-code").innerText().replace(" ", "");
+
+		this.wallet.cashOut(WalletApi.newKey(), "Cash Watcher", code);
+
+		assertThat(this.page.getByText("The agent should now give you ₱400.00.")).isVisible(SOON);
+		button("Done").click();
+		assertThat(balance()).hasText("₱600.00");
+	}
+
+	@Test
+	void theCustomerSeesThatTheirCodeExpired() {
+		this.wallet.openAccountWith("Cash Sleeper", "1000.00");
+		logInAs("Cash Sleeper");
+		this.page.route("**/api/cash-out-codes/*", (route) -> route.fulfill(new Route.FulfillOptions()
+			.setContentType("application/json")
+			.setBody("{\"status\":\"EXPIRED\"}")));
+		button("Cash out").click();
+		field("Amount").fill("400");
+		button("Get a code").click();
+
+		assertThat(this.page.getByText("This code no longer works.")).isVisible(SOON);
+		assertThat(button("Cancel this code")).isHidden();
 	}
 
 	@Test

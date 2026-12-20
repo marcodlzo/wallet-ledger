@@ -532,6 +532,11 @@ form > .primary,
   font-stretch: 80%;
 }
 
+.cash-code.is-expired {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+}
+
 .slip dl > div {
   display: grid;
   grid-template-columns: 6rem 1fr;
