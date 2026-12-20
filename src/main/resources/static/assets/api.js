@@ -7,15 +7,18 @@ const TIMEOUT_MS = 15_000;
 export class RefusedError extends Error {
   constructor(status, problem, retryAfterSeconds) {
     super(status === 429
-      ? `Too many attempts. Try again in ${showMinutes(retryAfterSeconds)}.`
+      ? `Too many attempts. Try again in ${showWait(retryAfterSeconds)}.`
       : problem?.detail ?? `The server answered with status ${status}.`);
     this.status = status;
     this.title = problem?.title;
   }
 }
 
-function showMinutes(seconds) {
+function showWait(seconds) {
   const minutes = Math.ceil(seconds / 60);
+  if (minutes > 90) {
+    return `${Math.ceil(minutes / 60)} hours`;
+  }
   return minutes === 1 ? '1 minute' : `${minutes} minutes`;
 }
 
@@ -189,6 +192,15 @@ export function getRecentRecipients() {
 
 export function transfer(details, idempotencyKey) {
   return request('POST', '/transfers', details, { 'Idempotency-Key': idempotencyKey });
+}
+
+/** Requests for money: the open ones to this person, and what happened to the ones by them. */
+export function getMoneyRequests() {
+  return request('GET', '/money-requests');
+}
+
+export function askForMoney(details, idempotencyKey) {
+  return request('POST', '/money-requests', details, { 'Idempotency-Key': idempotencyKey });
 }
 
 /** The latest cash-ins and cash-outs of this agent. */

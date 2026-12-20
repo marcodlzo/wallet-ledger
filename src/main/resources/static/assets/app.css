@@ -715,20 +715,33 @@ td + td {
   font-weight: 650;
 }
 
-.devices {
+:is(.devices, .requests ul) {
   margin-top: 1rem;
   padding: 0;
   border-top: 2px solid var(--ink);
   list-style: none;
 }
 
-.devices li {
+:is(.devices, .requests) li {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   padding: 0.8rem 0;
   border-bottom: 1px solid var(--paper-line);
+}
+
+.requests {
+  margin-bottom: 2rem;
+}
+
+.requests li > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.request-note {
+  color: var(--ink-soft);
 }
 
 /* A new entry appears the way a passbook printer writes it: left to right, in steps. */

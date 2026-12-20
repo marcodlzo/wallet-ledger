@@ -1,0 +1,70 @@
+import { askForMoney } from './api.js';
+import { confirmOnce } from './confirm.js';
+import { onAction, render, show, showFieldErrors } from './dom.js';
+import { AMOUNT_ERROR, MOBILE_NUMBER_ERROR, parseAmount, parseMobileNumber, showPesos } from './format.js';
+
+/**
+ * Lets a customer ask another person for money.
+ *
+ * @param asker.accountId where the money should go
+ * @param asker.mobileNumber the number of the customer, who can't ask themselves
+ * @param onClose called when the customer leaves the form or has sent the request
+ */
+export function startAsking(slot, asker, { onClose }) {
+  const view = render('ask-form');
+  const inputs = [...view.querySelectorAll('input')];
+  const [numberInput, amountInput, noteInput] = inputs;
+
+  // While the result is unknown, a change would turn "try again" into a different request.
+  function lock(locked) {
+    inputs.forEach((input) => { input.readOnly = locked; });
+  }
+
+  function findNumberError() {
+    const mobileNumber = parseMobileNumber(numberInput.value);
+    if (!mobileNumber) {
+      return MOBILE_NUMBER_ERROR;
+    }
+    return mobileNumber === asker.mobileNumber ? 'This is your own number.' : null;
+  }
+
+  view.addEventListener('submit', (event) => event.preventDefault());
+  confirmOnce(view, {
+    label: 'Send request',
+    check() {
+      const errors = {
+        mobileNumber: findNumberError(),
+        amount: parseAmount(amountInput.value) ? null : AMOUNT_ERROR,
+      };
+      showFieldErrors(view, errors);
+      return !Object.values(errors).some(Boolean);
+    },
+    send(idempotencyKey) {
+      lock(true);
+      return askForMoney({
+        accountId: asker.accountId,
+        mobileNumber: parseMobileNumber(numberInput.value),
+        amount: parseAmount(amountInput.value),
+        note: noteInput.value.trim(),
+      }, idempotencyKey);
+    },
+    onDone: (request) => showSent(slot, request, onClose),
+    onBack: onClose,
+    onClose,
+    explain(error) {
+      lock(false);
+      if (error.status === 404) {
+        showFieldErrors(view, { mobileNumber: 'No wallet uses this number. Check that it is correct.' });
+        return null;
+      }
+      return error.message;
+    },
+  });
+  show(slot, view);
+}
+
+function showSent(slot, { person, amount }, onClose) {
+  const view = render('ask-sent', { summary: `You asked ${person} for ${showPesos(amount)}.` });
+  onAction(view, 'close', onClose);
+  show(slot, view);
+}

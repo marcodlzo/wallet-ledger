@@ -53,6 +53,8 @@ class WebAppTest {
 
 	private static final String PAYMENTS = "**/api/transfers";
 
+	private static final String REQUESTS = "**/api/money-requests";
+
 	/** For what the page only finds out by asking the server every few seconds. */
 	private static final LocatorAssertions.IsVisibleOptions SOON = new LocatorAssertions.IsVisibleOptions()
 		.setTimeout(15_000);
@@ -404,6 +406,79 @@ class WebAppTest {
 		button("Send ₱200.00").click();
 
 		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+	}
+
+	@Test
+	void aCustomerAsksAFriendForMoney() {
+		this.wallet.openAccount("Web Asker");
+		this.wallet.openAccount("Web Friend");
+		logInAs("Web Asker");
+		assertThat(heading("Requests")).isHidden();
+		button("Ask for money").click();
+		askForMoney("Web Friend", "120.50", "Para sa <b>merienda</b>");
+		assertThat(this.page.getByText("You asked We••• F. for ₱120.50.")).isVisible();
+		button("Done").click();
+		assertThat(requests()).hasCount(1);
+		assertThat(requests().first()).containsText("You asked We••• F. for ₱120.50");
+		assertThat(requests().first()).containsText("Open until");
+		button("Log out").click();
+
+		logInAs("Web Friend");
+		assertThat(requests()).hasCount(1);
+		assertThat(requests().first()).containsText("We••• A. asks for ₱120.50");
+		assertThat(requests().first()).containsText("Para sa <b>merienda</b>");
+	}
+
+	@Test
+	void aRequestWithALostReplyIsSentOnce() {
+		this.wallet.openAccount("Ask Retry");
+		this.wallet.openAccount("Asked Once");
+		loseTheFirstReplyTo(REQUESTS);
+		logInAs("Ask Retry");
+		button("Ask for money").click();
+		askForMoney("Asked Once", "50", "");
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		assertThat(field("Amount")).not().isEditable();
+		button("Try again").click();
+
+		button("Done").click();
+		assertThat(requests()).hasCount(1);
+	}
+
+	@Test
+	void explainsWhatIsWrongWithARequest() {
+		this.wallet.openAccount("Ask Careless");
+		logInAs("Ask Careless");
+		button("Ask for money").click();
+		Locator number = field("Mobile number");
+
+		number.fill("12345");
+		sendRequest().click();
+		assertThat(number).hasAccessibleDescription("Enter an 11-digit number that starts with 09.");
+		assertThat(field("Amount")).hasAccessibleDescription("Enter an amount like 250 or 250.50.");
+
+		askForMoney("Ask Careless", "5", "");
+		assertThat(number).hasAccessibleDescription("This is your own number.");
+
+		number.fill(local(WalletApi.newMobileNumber()));
+		sendRequest().click();
+		assertThat(number).hasAccessibleDescription("No wallet uses this number. Check that it is correct.");
+	}
+
+	@Test
+	void saysWhenTheSamePersonCanBeAskedAgain() {
+		UUID account = this.wallet.openAccount("Ask Pusher");
+		this.wallet.openAccount("Asked Often");
+		for (int i = 0; i < 5; i++) {
+			this.wallet.askForMoney(WalletApi.newKey(), account, "Asked Often", "1.00", "");
+		}
+		logInAs("Ask Pusher");
+		button("Ask for money").click();
+
+		askForMoney("Asked Often", "1", "");
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("Too many attempts. Try again in 24 hours.");
 	}
 
 	@Test
@@ -794,6 +869,35 @@ class WebAppTest {
 		field("Mobile number").fill(local(this.wallet.mobileNumberOf(customer)));
 		field("Code").fill(code);
 		button("Pay out").click();
+	}
+
+	private void askForMoney(String payer, String amount, String note) {
+		field("Mobile number").fill(local(this.wallet.mobileNumberOf(payer)));
+		field("Amount").fill(amount);
+		field("Note (optional)").fill(note);
+		sendRequest().click();
+	}
+
+	private Locator sendRequest() {
+		return button("Send request");
+	}
+
+	/** The server does what it was asked, but the browser never hears about it. */
+	private void loseTheFirstReplyTo(String url) {
+		AtomicInteger posts = new AtomicInteger();
+		this.page.route(url, (route) -> {
+			if (route.request().method().equals("POST") && posts.incrementAndGet() == 1) {
+				route.fetch();
+				route.abort();
+			}
+			else {
+				route.resume();
+			}
+		});
+	}
+
+	private Locator requests() {
+		return this.page.locator(".requests").getByRole(AriaRole.LISTITEM);
 	}
 
 	private Locator password() {

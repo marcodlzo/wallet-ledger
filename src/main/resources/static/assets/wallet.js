@@ -1,11 +1,14 @@
 import {
-  NoReplyError, getAccount, getEntries, getOrOpenAccount, getRecentRecipients, getTransferLimit, transfer,
+  NoReplyError, getAccount, getEntries, getMoneyRequests, getOrOpenAccount, getRecentRecipients, getTransferLimit,
+  transfer,
 } from './api.js';
+import { startAsking } from './ask.js';
 import { startCashOut } from './cash-out.js';
 import { onAction, render, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
+import { showRequests } from './requests.js';
 import { startStatement } from './statement.js';
 
 export async function showWallet(app, profile, navigation) {
@@ -72,6 +75,10 @@ export async function showWallet(app, profile, navigation) {
     older.hidden = !hasNext;
   }
 
+  async function refreshRequests() {
+    showRequests(view.querySelector('.requests'), await getMoneyRequests());
+  }
+
   async function load(work) {
     try {
       await work();
@@ -83,7 +90,8 @@ export async function showWallet(app, profile, navigation) {
     }
   }
 
-  const refresh = () => load(() => Promise.all([refreshBalance(), refreshEntries()]));
+  const refreshAll = () => Promise.all([refreshBalance(), refreshEntries(), refreshRequests()]);
+  const refresh = () => load(refreshAll);
 
   function clearDesk() {
     desk.replaceChildren(...deskAtRest);
@@ -117,6 +125,8 @@ export async function showWallet(app, profile, navigation) {
   });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
+  onAction(view, 'ask', () => startAsking(
+    desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, { onClose: clearDesk }));
   onAction(view, 'cash-out', () => startCashOut(desk, account.id, { checkAmount, onClose: clearDesk }));
   onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
   onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, refresh));
@@ -152,7 +162,7 @@ export async function showWallet(app, profile, navigation) {
     }
   });
 
-  await Promise.all([refreshBalance(), refreshEntries()]);
+  await refreshAll();
   show(app, view);
 }
 
