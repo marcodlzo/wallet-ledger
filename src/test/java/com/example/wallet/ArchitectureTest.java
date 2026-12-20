@@ -33,6 +33,22 @@ class ArchitectureTest {
 			.check(CLASSES);
 	}
 
+	/** It gets a callback instead, so a new reason to move money does not change the ledger. */
+	@Test
+	void theLedgerDoesNotKnowTheFeaturesOnTopOfIt() {
+		noClasses().that()
+			.resideInAnyPackage("..ledger..", "..user..", "..account..", "..security..", "..ratelimit..", "..money..")
+			.should()
+			.dependOnClassesThat()
+			.resideInAnyPackage("..cashout..", "..moneyrequest..")
+			.check(CLASSES);
+	}
+
+	@Test
+	void theFeaturesOnTopOfTheLedgerDoNotKnowEachOther() {
+		slices().matching("com.example.wallet.(cashout|moneyrequest)..").should().notDependOnEachOther().check(CLASSES);
+	}
+
 	@Test
 	void onlyTheLedgerServiceChangesABalance() {
 		methods().that()
