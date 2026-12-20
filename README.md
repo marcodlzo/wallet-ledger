@@ -28,6 +28,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text. | `CsvTest`, `StatementApiTest` |
 | A cash-in for the wrong amount or person | The agent can take it back for 24 hours, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
 | A cash-out that the customer did not agree to | The agent needs a code from the customer. It works once, for 10 minutes, and 5 wrong codes lock it. | `CashOutApiTest`, `WebAppTest` |
+| An agent who says that a code did not work, and keeps the cash | The customer's page shows when the code was used, and how much cash is due. | `CashOutApiTest`, `WebAppTest` |
 | An agent whose cash does not match the records | The counter shows what the agent received and paid out today, to count the drawer against. | `CounterApiTest`, `WebAppTest` |
 | A balance changed by hand | Every night, all balances are compared with their entries. A mismatch is logged and counted. | `LedgerCheckTest` |
 | Money appearing or disappearing | The entries of each transaction must sum to zero. PostgreSQL checks this at commit. | `LedgerIntegrityTest` |
@@ -127,6 +128,8 @@ $env:MAVEN_OPTS = '-Djavax.net.ssl.trustStoreType=Windows-ROOT'
 | POST | `/api/transfers` | Owner | Send money to another account, with an optional `note` |
 | GET | `/api/recent-recipients` | User | List the last 5 people you sent money to |
 | POST | `/api/cash-out-codes` | Owner | Get a code to exchange for cash |
+| GET | `/api/cash-out-codes/{id}` | Owner | Show whether the code was used |
+| DELETE | `/api/cash-out-codes` | User | Cancel your code |
 | POST | `/api/cash-outs` | Agent | Exchange the code of a customer for cash |
 | GET | `/api/counter/entries` | Agent | List your latest cash-ins and cash-outs |
 | GET | `/api/counter/today` | Agent | Show how much cash you received and paid out today |
