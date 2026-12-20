@@ -51,7 +51,7 @@
   --fold: rgb(18 35 28 / 16%);
   --text: "Bricolage Grotesque", sans-serif;
   --print: "Martian Mono", monospace;
-  color-scheme: light;
+  color-scheme: light dark;
 }
 
 * {
@@ -797,5 +797,35 @@ td + td {
   *::before {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* The same book, read at night. At the end, so it wins over the rules above. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cloth: #0f2a21;
+    --cloth-edge: #07130f;
+    --table-top: #0b110e;
+    --paper: #18231e;
+    --paper-line: #2d3d35;
+    --ink: #e8efe9;
+    --ink-soft: #a9baaf;
+    --money-in: #74d6a2;
+    --stamp: #ff9480;
+    --primary: #a5d8ba;
+    --primary-hover: #bfe6cf;
+    --on-primary: #0c1f17;
+    --field: #101915;
+    --outline: #74897d;
+    --placeholder: #93a69a;
+    --hover: #24332c;
+    --alert: #43211a;
+    --success: #1a3a2b;
+    --focus: #f0b434;
+    --fold: rgb(0 0 0 / 35%);
+  }
+
+  select {
+    background-image: url("chevron-dark.svg");
   }
 }
