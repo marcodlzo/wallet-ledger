@@ -23,7 +23,9 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Paying the wrong person | The payer sees a masked name, such as "Be••• S.", before confirming. | `RecipientApiTest`, `WebAppTest` |
 | Spending or viewing another user's money | Every request is checked against the owner of the account. | `LedgerApiTest`, `AccountApiTest` |
 | Users creating money for themselves | Only an agent can cash in, and nobody can become an agent through the API. | `LedgerApiTest` |
-| Guessed passwords | After 5 wrong passwords, a mobile number is locked for 15 minutes. | `SessionApiTest`, `WebAppTest` |
+| Guessed passwords | After 5 wrong passwords, a mobile number is locked for 15 minutes on every device that never logged in to it. A device that did has 5 attempts of its own. | `UserApiTest`, `KnownDeviceApiTest` |
+| A stranger who enters wrong passwords to lock the owner out | The stranger can't use up the attempts of the owner's own devices. | `KnownDeviceApiTest`, `WebAppTest` |
+| Someone who tries to get in unnoticed | The Security page lists the last logins and wrong passwords, with the kind of device and whether it is new. | `LoginActivityApiTest`, `WebAppTest` |
 | A stolen login | A user can send and cash out at most 50,000 pesos a day, over all their accounts. | `DailyLimitTest`, `ConcurrentTransferTest` |
 | A lost phone | The user can log out any device, or all others by changing the password. The token stops working at once. | `SessionApiTest`, `WebAppTest` |
 | Forged or expired tokens | Tokens are signed, and expire after 30 minutes. | `AccessTokenTest` |
@@ -81,6 +83,8 @@ sequenceDiagram
 - `ledger_entries` holds the two sides of each transaction. A transfer of 100.00 is one entry of -100.00 and one of +100.00.
 - `cash_out_codes` holds a hash of each code that a customer asked for, until a day after it expires.
 - `sessions` holds one row per login. A token only works while its row exists.
+- `known_devices` holds a hash of the token of each device that logged in, until it was not used for 90 days.
+- `login_attempts` holds the logins and wrong passwords of the last 30 days, but never the password that was typed.
 - `rate_limits` counts recent login attempts, recipient lookups and cash-out codes.
 
 The balance on `accounts` is a stored copy, so reading it does not add up the whole history. A test checks that the copy always equals the sum of the entries.
@@ -186,7 +190,7 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | Method | Path | Who | Purpose |
 | --- | --- | --- | --- |
 | POST | `/api/users` | Anyone | Register with a Philippine mobile number |
-| POST | `/api/login` | Anyone | Get an access token |
+| POST | `/api/login` | Anyone | Get an access token, and a device token for later logins |
 | POST | `/api/logout` | User | End this login |
 | GET | `/api/me` | User | Show your profile |
 | POST | `/api/me/password` | User | Change your password, and log out all other devices |
@@ -221,6 +225,8 @@ curl -X POST localhost:8080/api/transfers \
   -d '{"fromAccountId":"<id>","toAccountId":"<id>","amount":"120.75"}'
 ```
 
+A login also returns a `deviceToken`. Send it with later logins, as `"deviceTokens": ["<token>"]`, so that strangers can't lock you out.
+
 Every response has an `X-Request-Id` header. The same id is on each log line of that request.
 
 Business errors use the RFC 9457 problem format:
@@ -251,11 +257,16 @@ Business errors use the RFC 9457 problem format:
 - **The daily limit is per user, not per account.** A limit per account could be avoided by opening a second account. A lock on the user makes their transfers queue, so two at once cannot both use the last of the limit.
 - **Light and dark theme are the same list of named colors.** A test calculates the contrast of text in both, so a new color cannot make it hard to read.
 - **The web page keeps its token in `sessionStorage`.** It is sent in a header, so there is no cookie for another site to abuse (CSRF). The risk is an injected script, which the Content Security Policy blocks.
+- **A known device has its own login attempts.** This is the idea of [device cookies](https://owasp.org/www-community/Slow_Down_Online_Guessing_Attacks_with_Device_Cookies) from OWASP. The first login on a device returns a random device token. When the page sends it with a later login, wrong passwords count for that device, and not for the mobile number. The token lets nobody in. A stolen one gives 5 more guesses in 15 minutes, and an invented one gives none.
+- **The device token is kept in `localStorage`, not in a cookie.** It has to stay when the tab closes. A cookie would go along with every request, although only the login needs it. An injected script could read `localStorage`, but the Content Security Policy blocks such scripts, and the token is not a login. The page keeps the tokens of the last 5 people without saying whose they are, because others may use the same computer.
+- **A normal logout keeps the device known.** Otherwise strangers could lock out everyone who logs out after use. Logging out another device forgets it, because it may be lost. Changing the password forgets all other devices, because a thief may have logged in on one.
+- **Wrong passwords are recorded in the background.** There is nothing to record for an unknown number, so an answer that waited would reveal which numbers exist. Attempts above the limit are not recorded, which keeps a flood of them out of the table.
 - **The browser never calculates money with floating point.** Amounts arrive as strings and are handled as whole centavos in a `BigInt`.
 
 ## Known limits
 
-- Anyone can lock a mobile number out of logging in for 15 minutes, by entering wrong passwords for it.
+- Anyone can still lock a mobile number for 15 minutes on devices that never logged in to it. The owner then has to wait, or use a device that did.
+- A device disappears from the list on the Security page when its login expires, after 30 minutes. From then on, it is only forgotten by changing the password, or when it was not used for 90 days.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
 - The counters in the metrics start at zero after a restart, and each server has its own. Prometheus handles both, but for exact numbers, ask the ledger.
 - The web page uses only the first account of each user, although the API allows more.
