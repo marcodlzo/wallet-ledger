@@ -28,6 +28,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text. | `CsvTest`, `StatementApiTest` |
 | A cash-in for the wrong amount or person | The agent can take it back for 24 hours, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
 | A cash-out that the customer did not agree to | The agent needs a code from the customer. It works once, for 10 minutes, and 5 wrong codes lock it. | `CashOutApiTest`, `WebAppTest` |
+| An agent whose cash does not match the records | The counter shows what the agent received and paid out today, to count the drawer against. | `CounterApiTest`, `WebAppTest` |
 | A balance changed by hand | Every night, all balances are compared with their entries. A mismatch is logged and counted. | `LedgerCheckTest` |
 | Money appearing or disappearing | The entries of each transaction must sum to zero. PostgreSQL checks this at commit. | `LedgerIntegrityTest` |
 | Edited history | Database triggers reject updates and deletes on the ledger tables. | `LedgerIntegrityTest` |
@@ -42,9 +43,9 @@ This is what a customer sees when the reply to a payment is lost:
 - `accounts` holds the owner and current balance of each account.
 - `ledger_transactions` holds one row per cash-in, transfer, cash-out or reversal, with its idempotency key.
 - `ledger_entries` holds the two sides of each transaction. A transfer of 100.00 is one entry of -100.00 and one of +100.00.
-- `cash_out_codes` holds a hash of each code that a customer asked for.
+- `cash_out_codes` holds a hash of each code that a customer asked for, until a day after it expires.
 - `sessions` holds one row per login. A token only works while its row exists.
-- `rate_limits` counts recent login attempts and recipient lookups.
+- `rate_limits` counts recent login attempts, recipient lookups and cash-out codes.
 
 The balance on `accounts` is a stored copy, so reading it does not add up the whole history. A test checks that the copy always equals the sum of the entries.
 
@@ -122,12 +123,13 @@ $env:MAVEN_OPTS = '-Djavax.net.ssl.trustStoreType=Windows-ROOT'
 | GET | `/api/accounts/{id}/statement?month=2026-12` | Owner | Download the entries of a month as CSV |
 | POST | `/api/recipient-lookups` | User | Find the account and masked name for a mobile number |
 | POST | `/api/cash-ins` | Agent | Add money to any customer account |
-| GET | `/api/cash-ins` | Agent | List your latest cash-ins |
 | POST | `/api/cash-ins/{id}/reversal` | Agent | Take back a cash-in that was wrong |
 | POST | `/api/transfers` | Owner | Send money to another account, with an optional `note` |
 | GET | `/api/recent-recipients` | User | List the last 5 people you sent money to |
 | POST | `/api/cash-out-codes` | Owner | Get a code to exchange for cash |
 | POST | `/api/cash-outs` | Agent | Exchange the code of a customer for cash |
+| GET | `/api/counter/entries` | Agent | List your latest cash-ins and cash-outs |
+| GET | `/api/counter/today` | Agent | Show how much cash you received and paid out today |
 | GET | `/api/transfer-limit` | User | Show how much you can still send or cash out today |
 
 Send the token as `Authorization: Bearer <token>`. Cash-ins, cash-outs, reversals and transfers also require an `Idempotency-Key` header. Use a new key for each payment, and the same key when you retry it.
@@ -152,7 +154,7 @@ Business errors use the RFC 9457 problem format:
 | 404 | The account or cash-in does not exist or belongs to someone else, or no account uses the mobile number |
 | 409 | The mobile number is already registered, or the cash-in was already reversed |
 | 422 | Insufficient funds, the daily limit, a reversal after 24 hours, a cash-out code that is not accepted, a wrong current password, or a key that was already used for a different request |
-| 429 | Too many login attempts, recipient lookups or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
+| 429 | Too many login attempts, recipient lookups, new cash-out codes or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
 
 ## Design choices
 
@@ -166,6 +168,7 @@ Business errors use the RFC 9457 problem format:
 - **The entry list continues after a transaction, not at a page number.** Page numbers shift when money arrives, so entries would show up twice.
 - **Rate limits are counted in PostgreSQL.** They hold when several servers run, and they survive a restart.
 - **The daily limit is per user, not per account.** A limit per account could be avoided by opening a second account. A lock on the user makes their transfers queue, so two at once cannot both use the last of the limit.
+- **Light and dark theme are the same list of named colors.** A test calculates the contrast of text in both, so a new color cannot make it hard to read.
 - **The web page keeps its token in `sessionStorage`.** It is sent in a header, so there is no cookie for another site to abuse (CSRF). The risk is an injected script, which the Content Security Policy blocks.
 - **The browser never calculates money with floating point.** Amounts arrive as strings and are handled as whole centavos in a `BigInt`.
 
