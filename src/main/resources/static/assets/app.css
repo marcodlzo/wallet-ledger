@@ -568,7 +568,7 @@ form > .primary,
   flex: 1 1 auto;
 }
 
-.slip-receipt .primary {
+.slip > .primary {
   width: 100%;
   margin-top: 1.5rem;
 }
