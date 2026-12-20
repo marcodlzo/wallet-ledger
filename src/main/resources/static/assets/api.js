@@ -207,6 +207,14 @@ export function payMoneyRequest(id, fromAccountId, idempotencyKey) {
   return request('POST', `/money-requests/${id}/payment`, { fromAccountId }, { 'Idempotency-Key': idempotencyKey });
 }
 
+export function declineMoneyRequest(id) {
+  return request('POST', `/money-requests/${id}/decline`);
+}
+
+export function cancelMoneyRequest(id) {
+  return request('DELETE', `/money-requests/${id}`);
+}
+
 /** The latest cash-ins and cash-outs of this agent. */
 export function getCounterEntries() {
   return request('GET', '/counter/entries');

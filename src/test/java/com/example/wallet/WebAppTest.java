@@ -519,6 +519,68 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerDeclinesARequest() {
+		this.wallet.openAccountWith("Web Decliner", "500.00");
+		UUID asker = this.wallet.openAccount("Web Hopeful");
+		this.wallet.askForMoney(WalletApi.newKey(), asker, "Web Decliner", "75.00", "");
+		logInAs("Web Decliner");
+
+		button("Decline to pay ₱75.00 to We••• H.").click();
+
+		assertThat(heading("Requests")).isHidden();
+		button("Log out").click();
+		logInAs("Web Hopeful");
+		assertThat(requests().first()).containsText("Declined");
+	}
+
+	@Test
+	void aCustomerCancelsTheirRequest() {
+		this.wallet.openAccount("Web Bothered");
+		UUID asker = this.wallet.openAccount("Web Regret");
+		this.wallet.askForMoney(WalletApi.newKey(), asker, "Web Bothered", "75.00", "");
+		logInAs("Web Regret");
+
+		button("Cancel your request for ₱75.00 to We••• B.").click();
+
+		assertThat(heading("Requests")).isHidden();
+		button("Log out").click();
+		logInAs("Web Bothered");
+		assertThat(balance()).isVisible();
+		assertThat(heading("Requests")).isHidden();
+	}
+
+	@Test
+	void aRequestThatWasPaidInTheMeantimeCannotBeCancelled() {
+		UUID payer = this.wallet.openAccountWith("Web Prompt", "500.00");
+		UUID asker = this.wallet.openAccount("Web Slow");
+		String request = WalletApi.read(
+				this.wallet.askForMoney(WalletApi.newKey(), asker, "Web Prompt", "75.00", ""), "$.id");
+		logInAs("Web Slow");
+		assertThat(requests()).hasCount(1);
+		this.wallet.payRequest(WalletApi.newKey(), request, payer);
+
+		button("Cancel your request for ₱75.00 to We••• P.").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("already paid");
+		assertThat(requests().first()).containsText("Paid");
+		assertThat(balance()).hasText("₱75.00");
+	}
+
+	@Test
+	void requestsFitASmallPhone() {
+		UUID account = this.wallet.openAccount("Maximiliana Dela-Cruz");
+		UUID friend = this.wallet.openAccount("Bartholomew Villanueva");
+		String longWord = "x".repeat(100);
+		this.wallet.askForMoney(WalletApi.newKey(), account, "Bartholomew Villanueva", "9999999999.99", longWord);
+		this.wallet.askForMoney(WalletApi.newKey(), friend, "Maximiliana Dela-Cruz", "9999999999.99", longWord);
+		this.page.setViewportSize(320, 640);
+		logInAs("Maximiliana Dela-Cruz");
+		assertThat(requests()).hasCount(2);
+
+		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
+	}
+
+	@Test
 	void explainsWhatIsWrongWithARequest() {
 		this.wallet.openAccount("Ask Careless");
 		logInAs("Ask Careless");

@@ -1,23 +1,25 @@
 import { payMoneyRequest } from './api.js';
 import { confirmOnce } from './confirm.js';
-import { render, show } from './dom.js';
+import { render, show, whileBusy } from './dom.js';
 import { showDay, showPesos } from './format.js';
 import { showReceipt } from './payment.js';
 
 /**
  * Lists what others ask from this person, then what they asked for. Hidden while there is nothing.
  *
- * @param onPay called with the request that the person wants to pay
+ * @param handlers.onPay called with the request that the person wants to pay
+ * @param handlers.onDecline called with the request that the person will not pay
+ * @param handlers.onCancel called with the request that the person takes back
  */
-export function showRequests(section, { toYou, byYou }, { onPay }) {
+export function showRequests(section, { toYou, byYou }, handlers) {
   section.hidden = toYou.length + byYou.length === 0;
   section.querySelector('ul').replaceChildren(
-    ...toYou.map((request) => toRowToYou(request, { onPay })),
-    ...byYou.map(toRowByYou),
+    ...toYou.map((request) => toRowToYou(request, handlers)),
+    ...byYou.map((request) => toRowByYou(request, handlers)),
   );
 }
 
-function toRowToYou(request, { onPay }) {
+function toRowToYou(request, { onPay, onDecline }) {
   const { person, amount, note, expiresAt } = request;
   const row = render('request-to-you', {
     title: `${person} asks for ${showPesos(amount)}`,
@@ -25,22 +27,27 @@ function toRowToYou(request, { onPay }) {
     state: `Until ${showDay(expiresAt)}`,
   });
   addAction(row, 'pay', `Pay ${showPesos(amount)} to ${person}`, () => onPay(request));
+  addAction(row, 'decline', `Decline to pay ${showPesos(amount)} to ${person}`, () => onDecline(request));
   return row;
 }
 
-function toRowByYou({ person, amount, note, status, expiresAt }) {
-  return render('request-by-you', {
+function toRowByYou(request, { onCancel }) {
+  const { person, amount, note, status, expiresAt } = request;
+  const row = render('request-by-you', {
     title: `You asked ${person} for ${showPesos(amount)}`,
     note: note ?? '',
     state: describeState(status, expiresAt),
   });
+  addAction(row, 'cancel', `Cancel your request for ${showPesos(amount)} to ${person}`, () => onCancel(request));
+  row.querySelector('[data-action="cancel"]').hidden = status !== 'OPEN';
+  return row;
 }
 
 /** @param label says which request the button is about, for people who can't see the row around it */
 function addAction(row, name, label, handler) {
   const button = row.querySelector(`[data-action="${name}"]`);
   button.setAttribute('aria-label', label);
-  button.addEventListener('click', handler);
+  button.addEventListener('click', () => whileBusy(button, handler));
 }
 
 /**

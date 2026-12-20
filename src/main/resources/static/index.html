@@ -279,6 +279,7 @@
       </div>
       <div class="header-actions">
         <button type="button" class="link" data-action="pay">Pay</button>
+        <button type="button" class="link" data-action="decline">Decline</button>
       </div>
     </li>
   </template>
@@ -290,6 +291,7 @@
         <p class="request-note" data-text="note"></p>
         <p class="figures" data-text="state"></p>
       </div>
+      <button type="button" class="link" data-action="cancel">Cancel</button>
     </li>
   </template>
 
@@ -368,7 +370,7 @@
     <div class="slip slip-receipt">
       <h2 tabindex="-1">Your request is sent</h2>
       <p class="slip-amount" data-text="summary"></p>
-      <p class="aside">Your list of requests shows when it is paid or declined.</p>
+      <p class="aside">Your list of requests shows when it is paid or declined. Not the person you meant? Cancel it there.</p>
       <button type="button" class="primary" data-action="close">Done</button>
     </div>
   </template>

@@ -1,6 +1,6 @@
 import {
-  NoReplyError, getAccount, getEntries, getMoneyRequests, getOrOpenAccount, getRecentRecipients, getTransferLimit,
-  transfer,
+  NoReplyError, cancelMoneyRequest, declineMoneyRequest, getAccount, getEntries, getMoneyRequests, getOrOpenAccount,
+  getRecentRecipients, getTransferLimit, transfer,
 } from './api.js';
 import { startAsking } from './ask.js';
 import { startCashOut } from './cash-out.js';
@@ -78,6 +78,8 @@ export async function showWallet(app, profile, navigation) {
   async function refreshRequests() {
     showRequests(view.querySelector('.requests'), await getMoneyRequests(), {
       onPay: (request) => startPayingRequest(desk, request, account.id, { onPosted: refresh, onClose: clearDesk }),
+      onDecline: ({ id }) => endRequest(() => declineMoneyRequest(id)),
+      onCancel: ({ id }) => endRequest(() => cancelMoneyRequest(id)),
     });
   }
 
@@ -94,6 +96,15 @@ export async function showWallet(app, profile, navigation) {
 
   const refreshAll = () => Promise.all([refreshBalance(), refreshEntries(), refreshRequests()]);
   const refresh = () => load(refreshAll);
+
+  /** Also loads everything again after a refusal, because then the other person was faster. */
+  const endRequest = (end) => load(async () => {
+    try {
+      await end();
+    } finally {
+      await refreshAll();
+    }
+  });
 
   function clearDesk() {
     desk.replaceChildren(...deskAtRest);
