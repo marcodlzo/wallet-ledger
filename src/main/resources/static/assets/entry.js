@@ -9,6 +9,9 @@ export function describe({ type, amount, counterparty }) {
   if (type === 'REVERSAL') {
     return 'Cash-in taken back';
   }
+  if (type === 'CASH_OUT') {
+    return 'Cash out';
+  }
   return amount.startsWith('-') ? `Sent to ${counterparty}` : `From ${counterparty}`;
 }
 

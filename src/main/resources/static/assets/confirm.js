@@ -6,13 +6,14 @@ import { showNotice, whileBusy } from './dom.js';
  * request has the same key, so the server acts on it once.
  *
  * @param step.label what the confirm button says
+ * @param step.check returns false if the request can't be sent yet, if that is possible
  * @param step.send sends the request, given the idempotency key
  * @param step.onDone called with the receipt
  * @param step.onBack called when the person goes back, after which a new key is used
  * @param step.onClose called when the person leaves without knowing the result
  * @param step.explain turns a refusal into a message
  */
-export function confirmOnce(view, { label, send, onDone, onBack, onClose, explain }) {
+export function confirmOnce(view, { label, check, send, onDone, onBack, onClose, explain }) {
   const idempotencyKey = newKey();
   const confirm = view.querySelector('[data-action="confirm"]');
   const back = view.querySelector('[data-action="back"]');
@@ -24,6 +25,9 @@ export function confirmOnce(view, { label, send, onDone, onBack, onClose, explai
   back.addEventListener('click', () => (resultUnknown ? onClose() : onBack()));
   confirm.addEventListener('click', () => whileBusy(confirm, async () => {
     showNotice(view, null);
+    if (check && !check()) {
+      return;
+    }
     back.disabled = true;
     try {
       onDone(await send(idempotencyKey));

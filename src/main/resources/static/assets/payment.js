@@ -2,7 +2,7 @@ import { NoReplyError, lookUpRecipient } from './api.js';
 import { confirmOnce } from './confirm.js';
 import { onAction, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import {
-  MOBILE_NUMBER_ERROR, parseAmount, parseMobileNumber, showDay, showMobileNumber, showPesos, showTime,
+  AMOUNT_ERROR, MOBILE_NUMBER_ERROR, parseAmount, parseMobileNumber, showDay, showMobileNumber, showPesos, showTime,
 } from './format.js';
 
 /**
@@ -46,7 +46,7 @@ export function startPayment(slot, payment, typed = {}) {
     const amount = parseAmount(amountInput.value);
     const errors = {
       mobileNumber: mobileNumber ? null : MOBILE_NUMBER_ERROR,
-      amount: amount ? null : 'Enter an amount like 250 or 250.50.',
+      amount: amount ? null : AMOUNT_ERROR,
       ...await payment.check(mobileNumber, amount),
     };
     showNotice(view, null);

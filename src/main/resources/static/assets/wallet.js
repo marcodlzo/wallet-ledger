@@ -1,6 +1,7 @@
 import {
   NoReplyError, getAccount, getEntries, getOrOpenAccount, getRecentRecipients, getTransferLimit, transfer,
 } from './api.js';
+import { startCashOut } from './cash-out.js';
 import { onAction, render, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
@@ -90,6 +91,18 @@ export async function showWallet(app, profile, navigation) {
     refresh();
   }
 
+  /** Returns a message if this amount can't leave the account today. */
+  async function checkAmount(amount) {
+    const [{ remaining }] = await Promise.all([getTransferLimit(), refreshBalance()]);
+    if (centavos(amount) > centavos(account.balance)) {
+      return `You have ${showPesos(account.balance)}. Enter a smaller amount.`;
+    }
+    if (centavos(amount) > centavos(remaining)) {
+      return `This is above your daily limit. ${describeRemaining(remaining)}`;
+    }
+    return null;
+  }
+
   const copy = view.querySelector('[data-action="copy"]');
   // Browsers only allow copying on https and localhost.
   copy.hidden = !navigator.clipboard;
@@ -104,6 +117,7 @@ export async function showWallet(app, profile, navigation) {
   });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
+  onAction(view, 'cash-out', () => startCashOut(desk, account.id, { checkAmount, onClose: clearDesk }));
   onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
   onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, refresh));
   onAction(view, 'older', () => whileBusy(older, () => load(loadOlderEntries)));
@@ -116,12 +130,7 @@ export async function showWallet(app, profile, navigation) {
         errors.mobileNumber = 'This is your own number.';
       }
       if (amount) {
-        const [{ remaining }] = await Promise.all([getTransferLimit(), refreshBalance()]);
-        if (centavos(amount) > centavos(account.balance)) {
-          errors.amount = `You have ${showPesos(account.balance)}. Enter a smaller amount.`;
-        } else if (centavos(amount) > centavos(remaining)) {
-          errors.amount = `This is above your daily limit. ${describeRemaining(remaining)}`;
-        }
+        errors.amount = await checkAmount(amount);
       }
       return errors;
     },

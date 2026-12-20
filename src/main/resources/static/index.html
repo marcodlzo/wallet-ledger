@@ -106,6 +106,7 @@
         <p class="notice" role="alert" hidden></p>
         <div class="desk">
           <button type="button" class="primary" data-action="send">Send money</button>
+          <button type="button" class="secondary" data-action="cash-out">Cash out</button>
           <p class="aside">To receive money, give people your mobile number.</p>
         </div>
       </section>
@@ -157,6 +158,10 @@
             <button type="button" class="link" data-action="logout">Log out</button>
           </div>
         </header>
+        <div class="modes" role="group" aria-label="What the customer wants">
+          <button type="button" class="secondary" data-action="cash-in">Cash in</button>
+          <button type="button" class="secondary" data-action="pay-out">Cash out</button>
+        </div>
         <div class="desk"></div>
       </section>
       <section class="page page-entries">
@@ -275,6 +280,67 @@
           <button type="button" class="secondary" data-action="close">Close</button>
         </div>
       </form>
+    </div>
+  </template>
+
+  <template id="cash-out-form">
+    <div class="slip">
+      <h2 tabindex="-1">Cash out</h2>
+      <p class="aside">You get a code to exchange for cash at a counter.</p>
+      <p class="notice" role="alert" hidden></p>
+      <form method="post" novalidate>
+        <div class="field">
+          <label for="amount">Amount</label>
+          <div class="peso"><input id="amount" name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="amount-error"></div>
+          <p class="field-error" id="amount-error"></p>
+        </div>
+        <div class="actions">
+          <button class="primary">Get a code</button>
+          <button type="button" class="secondary" data-action="close">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </template>
+
+  <template id="cash-out-code">
+    <div class="slip slip-receipt">
+      <h2 tabindex="-1">Your cash-out code</h2>
+      <p class="cash-code" data-text="code"></p>
+      <p data-text="terms"></p>
+      <p class="aside">Tell it only to the agent, when you are at the counter. Anyone with this code and your mobile number can take the money.</p>
+      <button type="button" class="primary" data-action="close">Done</button>
+    </div>
+  </template>
+
+  <template id="pay-out-form">
+    <form class="slip" method="post" novalidate>
+      <h2 tabindex="-1">Cash out for a customer</h2>
+      <p class="notice" role="alert" hidden></p>
+      <div class="field">
+        <label for="mobileNumber">Mobile number</label>
+        <input id="mobileNumber" name="mobileNumber" type="tel" autocomplete="off" placeholder="0917 123 4567" aria-describedby="mobileNumber-error">
+        <p class="field-error" id="mobileNumber-error"></p>
+      </div>
+      <div class="field">
+        <label for="code">Code</label>
+        <input id="code" name="code" inputmode="numeric" autocomplete="off" placeholder="000 000" maxlength="9" aria-describedby="code-error">
+        <p class="field-error" id="code-error"></p>
+      </div>
+      <div class="actions">
+        <button class="primary" data-action="confirm"></button>
+        <button type="button" class="secondary" data-action="back">Clear</button>
+      </div>
+    </form>
+  </template>
+
+  <template id="pay-out-receipt">
+    <div class="slip slip-receipt">
+      <h2 tabindex="-1" class="stamp">Posted</h2>
+      <p class="slip-amount" data-text="instruction"></p>
+      <dl>
+        <div><dt>Reference</dt><dd class="figures" data-text="reference"></dd></div>
+      </dl>
+      <button type="button" class="primary" data-action="close">Done</button>
     </div>
   </template>
 

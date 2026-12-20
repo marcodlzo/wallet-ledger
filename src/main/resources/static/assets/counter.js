@@ -2,6 +2,7 @@ import { cashIn, getCashIns } from './api.js';
 import { onAction, render, show, showNotice } from './dom.js';
 import { showAmount, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
+import { startPayOut } from './pay-out.js';
 import { startReversal } from './reversal.js';
 
 export function showCounter(app, profile, navigation) {
@@ -39,15 +40,25 @@ export function showCounter(app, profile, navigation) {
 
   function takeBack(item) {
     const finish = () => {
-      serveNextCustomer();
+      switchTo('cash-in');
       refresh();
     };
     startReversal(desk, item, { onDone: finish, onClose: finish });
   }
 
+  const modes = { 'cash-in': serveNextCustomer, 'pay-out': () => startPayOut(desk) };
+  function switchTo(mode) {
+    for (const name of Object.keys(modes)) {
+      view.querySelector(`[data-action="${name}"]`).setAttribute('aria-pressed', name === mode);
+    }
+    modes[mode]();
+  }
+
+  onAction(view, 'cash-in', () => switchTo('cash-in'));
+  onAction(view, 'pay-out', () => switchTo('pay-out'));
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
-  serveNextCustomer();
+  switchTo('cash-in');
   show(app, view);
   refresh();
 }

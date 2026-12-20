@@ -217,6 +217,56 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerExchangesACodeForCash() {
+		UUID account = this.wallet.openAccountWith("Cash Taker", "1000.00");
+		logInAs("Cash Taker");
+		button("Cash out").click();
+		field("Amount").fill("1000.01");
+		button("Get a code").click();
+		assertThat(field("Amount")).hasAccessibleDescription("You have ₱1,000.00. Enter a smaller amount.");
+		field("Amount").fill("400");
+		button("Get a code").click();
+		assertThat(this.page.getByText("For ₱400.00, until")).isVisible();
+		String code = this.page.locator(".cash-code").innerText();
+		button("Log out").click();
+
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		enterCode("Cash Taker", code);
+		assertThat(this.page.getByText("Give ₱400.00 to Ca••• T.")).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
+
+		button("Done").click();
+		enterCode("Cash Taker", code);
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Don’t pay out any cash");
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
+	}
+
+	@Test
+	void aCashOutWithALostReplyIsPaidOutOnce() {
+		UUID account = this.wallet.openAccountWith("Cash Retry", "1000.00");
+		String code = WalletApi.read(this.wallet.cashOutCodeAs("Cash Retry", account, "400.00"), "$.code");
+		AtomicInteger requests = new AtomicInteger();
+		this.page.route("**/api/cash-outs", (route) -> {
+			if (requests.incrementAndGet() == 1) {
+				route.fetch();
+				route.abort();
+			}
+			else {
+				route.resume();
+			}
+		});
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		enterCode("Cash Retry", code);
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		assertThat(field("Code")).not().isEditable();
+		button("Try again").click();
+
+		assertThat(this.page.getByText("Give ₱400.00 to Ca••• R.")).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
+	}
+
+	@Test
 	void aPaymentWithALostReplyCanBeRetriedWithoutPayingTwice() {
 		UUID account = this.wallet.openAccountWith("Lost Reply", "500.00");
 		this.wallet.openAccount("Friend");
@@ -578,6 +628,13 @@ class WebAppTest {
 		field("Mobile number").fill(local(this.wallet.mobileNumberOf(recipient)));
 		this.page.getByLabel("Amount").fill(amount);
 		button("Continue").click();
+	}
+
+	private void enterCode(String customer, String code) {
+		button("Cash out").click();
+		field("Mobile number").fill(local(this.wallet.mobileNumberOf(customer)));
+		field("Code").fill(code);
+		button("Pay out").click();
 	}
 
 	private Locator password() {

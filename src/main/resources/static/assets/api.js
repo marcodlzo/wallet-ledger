@@ -137,6 +137,14 @@ export function reverseCashIn(transactionId, idempotencyKey) {
   return request('POST', `/cash-ins/${transactionId}/reversal`, null, { 'Idempotency-Key': idempotencyKey });
 }
 
+export function createCashOutCode(accountId, amount) {
+  return request('POST', '/cash-out-codes', { accountId, amount });
+}
+
+export function payOut(details, idempotencyKey) {
+  return request('POST', '/cash-outs', details, { 'Idempotency-Key': idempotencyKey });
+}
+
 /** How much this person may send per day, and how much of that is left today. */
 export function getTransferLimit() {
   return request('GET', '/transfer-limit');

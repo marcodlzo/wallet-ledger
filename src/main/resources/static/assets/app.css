@@ -498,6 +498,29 @@ form > .primary,
   margin-top: 1rem;
 }
 
+.desk > .secondary {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.modes [aria-pressed="true"] {
+  background: var(--paper-line);
+  border-color: var(--cloth);
+}
+
+.cash-code {
+  margin: 1rem 0 0.5rem;
+  font: 600 2.6rem/1.2 var(--print);
+  font-stretch: 80%;
+}
+
 .slip dl > div {
   display: grid;
   grid-template-columns: 6rem 1fr;

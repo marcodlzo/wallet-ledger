@@ -39,6 +39,8 @@ export function parseAmount(text) {
   return tooLong || centavos(amount) === 0n ? null : amount;
 }
 
+export const AMOUNT_ERROR = 'Enter an amount like 250 or 250.50.';
+
 export const MOBILE_NUMBER_ERROR = 'Enter an 11-digit number that starts with 09.';
 
 /** Accepts 0917 123 4567, 917-123-4567 and +63 917 123 4567. Returns +639171234567 or null. */
