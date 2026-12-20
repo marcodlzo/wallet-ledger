@@ -21,18 +21,18 @@ import com.example.wallet.user.User;
 import com.example.wallet.user.UserService;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
+@EnableConfigurationProperties(CashOutLimitProperties.class)
 class CashOutService {
 
 	private static final Log logger = LogFactory.getLog(CashOutService.class);
 
 	private static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
-
-	private static final int NEW_CODES = 10;
 
 	private static final Duration NEW_CODE_WINDOW = Duration.ofMinutes(15);
 
@@ -54,18 +54,21 @@ class CashOutService {
 
 	private final TransactionTemplate transaction;
 
+	private final int newCodes;
+
 	CashOutService(CashOutCodeRepository codes, AccountService accounts, UserService users, LedgerService ledger,
-			RateLimiter limiter, TransactionTemplate transaction) {
+			RateLimiter limiter, TransactionTemplate transaction, CashOutLimitProperties limits) {
 		this.codes = codes;
 		this.accounts = accounts;
 		this.users = users;
 		this.ledger = ledger;
 		this.limiter = limiter;
 		this.transaction = transaction;
+		this.newCodes = limits.cashOutCodes();
 	}
 
 	NewCode createCode(UUID userId, UUID accountId, Money amount) {
-		this.limiter.attempt("cash-out-codes:" + userId, NEW_CODES, NEW_CODE_WINDOW);
+		this.limiter.attempt("cash-out-codes:" + userId, this.newCodes, NEW_CODE_WINDOW);
 		return this.transaction.execute((status) -> replaceCode(userId, accountId, amount));
 	}
 
