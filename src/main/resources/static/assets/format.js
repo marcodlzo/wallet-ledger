@@ -77,6 +77,14 @@ export function showTime(instant) {
   return timeFormat.format(new Date(instant));
 }
 
+const isoDayFormat = new Intl.DateTimeFormat('en-US', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' });
+
+/** The day in the Philippines, for example 2026-12-24. */
+export function toIsoDay(instant) {
+  const [month, day, year] = isoDayFormat.format(new Date(instant)).split('/');
+  return `${year}-${month}-${day}`;
+}
+
 const monthFormat = new Intl.DateTimeFormat('en-GB', { timeZone, month: 'long', year: 'numeric' });
 const yearMonthFormat = new Intl.DateTimeFormat('en-US', { timeZone, month: 'numeric', year: 'numeric' });
 

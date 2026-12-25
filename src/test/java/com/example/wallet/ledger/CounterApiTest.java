@@ -7,7 +7,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -18,6 +19,8 @@ import com.example.wallet.ledger.CashDrawer.Totals;
 import com.example.wallet.money.Money;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -26,6 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class CounterApiTest {
+
+	private static final ZoneId MANILA = ZoneId.of("Asia/Manila");
 
 	private static final Totals NOTHING = new Totals(pesos("0"), pesos("0"), pesos("0"));
 
@@ -134,11 +139,11 @@ class CounterApiTest {
 				});
 		this.wallet.cashIn(newKey(), account, "7.00");
 
-		Instant now = Instant.now();
-		assertThat(this.drawer.totalsOn(agent, now))
+		LocalDate today = LocalDate.now(MANILA);
+		assertThat(this.drawer.totalsOn(agent, today))
 			.isEqualTo(new Totals(pesos("600.00"), pesos("530.50"), pesos("69.50")));
-		assertThat(this.drawer.totalsOn(agent, now.plus(1, ChronoUnit.DAYS))).isEqualTo(NOTHING);
-		assertThat(this.drawer.totalsOn(agent, now.minus(1, ChronoUnit.DAYS))).isEqualTo(NOTHING);
+		assertThat(this.drawer.totalsOn(agent, today.plusDays(1))).isEqualTo(NOTHING);
+		assertThat(this.drawer.totalsOn(agent, today.minusDays(1))).isEqualTo(NOTHING);
 	}
 
 	@Test
@@ -154,9 +159,75 @@ class CounterApiTest {
 	}
 
 	@Test
+	void theAgentSeesTheirDrawerOfAnEarlierDay() {
+		UUID account = this.wallet.openAccount("Counter Ana");
+		UUID agent = this.wallet.userId("Counter Monday Agent");
+		String token = agentTokenOf("Counter Monday Agent");
+		insertCashIn("48 hours", account, agent);
+		this.ledger.cashIn(agent, newKey(), account, pesos("3.00"));
+		LocalDate today = LocalDate.now(MANILA);
+
+		assertThat(totals(token, today.minusDays(2))).isEqualTo("10.00 - 0.00 = 10.00");
+		assertThat(totals(token, today.minusDays(1))).isEqualTo("0.00 - 0.00 = 0.00");
+		assertThat(totals(token, today)).isEqualTo("3.00 - 0.00 = 3.00");
+		assertThat(body(day(token, today.toString())))
+			.isEqualTo(body(this.wallet.getWithToken(token, "/api/counter/today")));
+	}
+
+	@Test
+	void aCashInTakenBackLaterCountsOnTheDayItWasTakenBack() {
+		UUID agent = this.wallet.userId("Counter Late Agent");
+		String token = agentTokenOf("Counter Late Agent");
+		// As long ago as still allowed, so that it was yesterday.
+		UUID wrong = insertCashIn("23 hours 59 minutes 30 seconds", this.wallet.openAccount("Counter Ana"), agent);
+
+		this.ledger.reverseCashIn(agent, newKey(), wrong);
+
+		LocalDate today = LocalDate.now(MANILA);
+		assertThat(totals(token, today.minusDays(1))).isEqualTo("10.00 - 0.00 = 10.00");
+		assertThat(totals(token, today)).isEqualTo("0.00 - 10.00 = -10.00");
+	}
+
+	@Test
+	void theDrawerOfAnotherAgentIsNotIncluded() {
+		this.wallet.openAccountWith("Counter Ana", "100.00");
+
+		assertThat(totals(agentTokenOf("Counter Idle Agent"), LocalDate.now(MANILA))).isEqualTo("0.00 - 0.00 = 0.00");
+	}
+
+	/** Java knows days that PostgreSQL can't store. */
+	@ParameterizedTest
+	@ValueSource(strings = { "2999-01-01", "9999-12-31", "+999999999-12-31", "0000-01-01", "-9999-01-01" })
+	void aDayWithoutEntriesHasZeros(String date) {
+		MvcTestResult day = day(agentTokenOf("Counter Idle Agent"), date);
+
+		assertThat(day).hasStatusOk();
+		assertThat(read(day, "$.received")).isEqualTo("0.00");
+		assertThat(read(day, "$.paidOut")).isEqualTo("0.00");
+		assertThat(read(day, "$.change")).isEqualTo("0.00");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "2026-02-30", "2026-2-3", "12.24.26", "yesterday" })
+	void refusesSomethingThatIsNotADate(String date) {
+		assertThat(day(agentTokenOf("Counter Idle Agent"), date)).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
 	void customersCannotSeeTheCounter() {
 		assertThat(this.wallet.getAs("Counter Ana", "/api/counter/entries")).hasStatus(HttpStatus.FORBIDDEN);
 		assertThat(this.wallet.getAs("Counter Ana", "/api/counter/today")).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(this.wallet.getAs("Counter Ana", "/api/counter/days/2026-12-24")).hasStatus(HttpStatus.FORBIDDEN);
+	}
+
+	private MvcTestResult day(String token, String date) {
+		return this.wallet.getWithToken(token, "/api/counter/days/" + date);
+	}
+
+	/** For example "100.00 - 30.00 = 70.00". */
+	private String totals(String token, LocalDate date) {
+		MvcTestResult day = day(token, date.toString());
+		return read(day, "$.received") + " - " + read(day, "$.paidOut") + " = " + read(day, "$.change");
 	}
 
 	private MvcTestResult entries(String token, String before) {
@@ -190,8 +261,13 @@ class CounterApiTest {
 	}
 
 	/** Ledger rows can't be changed afterwards, so an old one has to be inserted as old. */
-	private void insertCashIn(String age, UUID accountId, UUID agentId) {
+	private UUID insertCashIn(String age, UUID accountId, UUID agentId) {
 		UUID id = UUID.randomUUID();
+		this.tx.executeWithoutResult((status) -> insertCashIn(id, age, accountId, agentId));
+		return id;
+	}
+
+	private void insertCashIn(UUID id, String age, UUID accountId, UUID agentId) {
 		this.jdbc.sql("""
 				INSERT INTO ledger_transactions
 				    (id, type, amount, requested_by, idempotency_key, request_fingerprint, created_at)

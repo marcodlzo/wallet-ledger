@@ -1,19 +1,58 @@
 import { cashIn, getCounterEntries, getCounterTotals } from './api.js';
 import { canReplace, onAction, render, replaceRows, show, showNotice, whileBusy } from './dom.js';
-import { showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
+import { showAmount, showChange, showDay, showMobileNumber, showPesos, showTime, toIsoDay } from './format.js';
 import { startPayment } from './payment.js';
 import { startPayOut } from './pay-out.js';
 import { startReversal } from './reversal.js';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export function showCounter(app, profile, navigation) {
   const view = render('counter-view', { mobileNumber: showMobileNumber(profile.mobileNumber) });
   const desk = view.querySelector('.desk');
-  const list = view.querySelector('.page-entries');
+  const drawerPart = view.querySelector('.drawer-part');
+  const drawer = drawerPart.querySelector('.drawer');
+  const daysAgo = drawerPart.querySelector('select');
+  const list = view.querySelector('.entries-part');
   const rows = list.querySelector('tbody');
   const olderPart = list.querySelector('.older');
   const older = olderPart.querySelector('button');
+  let shownDate;
+  let latestTotals = 0;
   let oldest;
   let latestRefresh = 0;
+
+  async function loadTotals() {
+    latestTotals += 1;
+    const thisLoad = latestTotals;
+    const isToday = daysAgo.value === '0';
+    // Calculated now, because the page may have been open since before midnight.
+    const moment = Date.now() - daysAgo.value * DAY_MS;
+    const date = isToday ? null : toIsoDay(moment);
+    // The figures of one day must not stand under the name of another.
+    if (date !== shownDate) {
+      clearTotals(drawer);
+      showNotice(drawerPart, null);
+      shownDate = date;
+    }
+    const explanation = drawerPart.querySelector('[data-text="explanation"]');
+    explanation.hidden = isToday;
+    explanation.textContent = isToday
+      ? ''
+      : `${showDay(moment)}. Cash-ins taken back later count on the day they were taken back.`;
+    try {
+      const totals = await getCounterTotals(date);
+      if (thisLoad === latestTotals) {
+        showTotals(drawer, totals);
+        showNotice(drawerPart, null);
+      }
+    } catch {
+      if (thisLoad === latestTotals) {
+        clearTotals(drawer);
+        showNotice(drawerPart, 'Can’t load the cash drawer of this day. Try again.');
+      }
+    }
+  }
 
   const entryRow = (item) => toRow(item, () => takeBack(item));
 
@@ -28,16 +67,15 @@ export function showCounter(app, profile, navigation) {
    *
    * @param newId the entry to point out, if one was just posted
    */
-  async function refresh(newId) {
+  async function refreshEntries(newId) {
     latestRefresh += 1;
     const thisRefresh = latestRefresh;
     try {
-      const [page, totals] = await Promise.all([getCounterEntries(), getCounterTotals()]);
+      const page = await getCounterEntries();
       // A slow answer from before a posting would hide the new entry.
       if (thisRefresh !== latestRefresh) {
         return;
       }
-      showTotals(list.querySelector('.drawer'), totals);
       const newRows = page.items.map(entryRow);
       newRows.forEach((row, i) => row.classList.toggle('is-new', page.items[i].transactionId === newId));
       replaceRows(rows, newRows, list.querySelector('[data-heading="entries"]'));
@@ -72,6 +110,13 @@ export function showCounter(app, profile, navigation) {
         showNotice(olderPart, 'Can’t load older entries. Try again.');
       }
     }
+  }
+
+  /** After a posting, so the cash drawer returns to the day on which it counts. */
+  function refresh(newId) {
+    daysAgo.value = '0';
+    loadTotals();
+    refreshEntries(newId);
   }
 
   function serveNextCustomer() {
@@ -109,6 +154,8 @@ export function showCounter(app, profile, navigation) {
 
   onAction(view, 'cash-in', () => switchTo('cash-in'));
   onAction(view, 'pay-out', () => switchTo('pay-out'));
+  daysAgo.addEventListener('change', loadTotals);
+  onAction(view, 'refresh-drawer', (event) => whileBusy(event.currentTarget, loadTotals));
   onAction(view, 'older', () => whileBusy(older, loadOlderEntries));
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
@@ -122,6 +169,10 @@ function showTotals(drawer, { received, paidOut, change }) {
   for (const [name, figure] of Object.entries(figures)) {
     drawer.querySelector(`[data-total="${name}"]`).textContent = figure;
   }
+}
+
+function clearTotals(drawer) {
+  drawer.querySelectorAll('dd').forEach((figure) => { figure.textContent = ''; });
 }
 
 /** The amounts are changes of the cash drawer, so a cash-out is negative. */

@@ -231,9 +231,13 @@ export function getCounterEntries(before) {
   return request('GET', `/counter/entries${before ? `?before=${before}` : ''}`);
 }
 
-/** How much cash this agent received and paid out today. */
-export function getCounterTotals() {
-  return request('GET', '/counter/today');
+/**
+ * How much cash this agent received and paid out on one day.
+ *
+ * @param date for example 2026-12-24, or nothing for today, whatever day that is for the server
+ */
+export function getCounterTotals(date) {
+  return request('GET', date ? `/counter/days/${date}` : '/counter/today');
 }
 
 export function cashIn(details, idempotencyKey) {
