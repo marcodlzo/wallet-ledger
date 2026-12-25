@@ -31,13 +31,14 @@ interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, U
 
 	Optional<LedgerTransaction> findByIdAndRequestedByAndType(UUID id, UUID requestedBy, TransactionType type);
 
-	/** Transfers by this user, and cash paid out to them by an agent. */
+	/** Transfers by this user, and cash paid out to them by an agent, from start until just before end. */
 	@Query("""
 			select coalesce(sum(t.amount), 0) from LedgerTransaction t
-			where t.createdAt >= :start and ((t.type = TRANSFER and t.requestedBy = :userId)
-			                              or (t.type = CASH_OUT and t.customerId = :userId))
+			where t.createdAt >= :start and t.createdAt < :end
+			      and ((t.type = TRANSFER and t.requestedBy = :userId)
+			           or (t.type = CASH_OUT and t.customerId = :userId))
 			""")
-	long sumOfSpendingSince(UUID userId, Instant start);
+	long sumOfSpending(UUID userId, Instant start, Instant end);
 
 	/** What an agent took in and paid out, from start until just before end. */
 	@Query("""

@@ -1,6 +1,7 @@
 package com.example.wallet.ledger;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import com.example.wallet.money.Money;
@@ -45,8 +46,9 @@ class DailyLimit {
 	}
 
 	private Money leftOnDayOf(UUID userId, Instant now) {
-		Instant midnight = ManilaTime.startOf(ManilaTime.of(now).toLocalDate());
-		Money sent = new Money(this.transactions.sumOfSpendingSince(userId, midnight));
+		LocalDate day = ManilaTime.of(now).toLocalDate();
+		Money sent = new Money(this.transactions.sumOfSpending(userId, ManilaTime.startOf(day),
+				ManilaTime.startOf(day.plusDays(1))));
 		return this.daily.plus(sent.negated());
 	}
 
