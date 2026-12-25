@@ -55,6 +55,18 @@ export function show(container, view) {
   view.querySelector('[tabindex="-1"]').focus();
 }
 
+/**
+ * Replaces the rows of a list. If the focus was on one of them, it moves to a heading, because
+ * otherwise people who use a keyboard start again at the top of the page.
+ */
+export function replaceRows(list, rows, heading) {
+  const hadFocus = list.contains(document.activeElement);
+  list.replaceChildren(...rows);
+  if (hadFocus) {
+    heading.focus();
+  }
+}
+
 export function showNotice(view, message) {
   const notice = view.querySelector('.notice');
   notice.textContent = message ?? '';

@@ -754,6 +754,43 @@ class WebAppTest {
 	}
 
 	@Test
+	void theKeyboardFocusStaysNearARequestThatIsGone() {
+		UUID account = this.wallet.openAccount("Key Decliner");
+		UUID friend = this.wallet.openAccount("Key Friend");
+		this.wallet.askForMoney(WalletApi.newKey(), friend, "Key Decliner", "75.00", "");
+		this.wallet.askForMoney(WalletApi.newKey(), account, "Key Friend", "20.00", "");
+		logInAs("Key Decliner");
+
+		button("Decline to pay ₱75.00 to Ke••• F.").press("Enter");
+		assertThat(requests()).hasCount(1);
+		assertThat(heading("Requests")).isFocused();
+
+		button("Cancel your request for ₱20.00 to Ke••• F.").press("Enter");
+		assertThat(heading("Requests")).isHidden();
+		assertThat(heading("Entries")).isFocused();
+	}
+
+	@Test
+	void aRefreshOfTheRequestsLeavesTheKeyboardFocusElsewhere() {
+		UUID friend = this.wallet.openAccount("Key Asker");
+		this.wallet.openAccount("Key Reader");
+		this.wallet.askForMoney(WalletApi.newKey(), friend, "Key Reader", "75.00", "");
+		logInAs("Key Reader");
+		Runnable answer = holdTheAnswerFrom(REQUESTS + "/*/decline",
+				() -> button("Decline to pay ₱75.00 to Ke••• A.").press("Enter"));
+
+		button("Statement").focus();
+		answer.run();
+		assertThat(heading("Requests")).isHidden();
+		assertThat(button("Statement")).isFocused();
+
+		this.wallet.askForMoney(WalletApi.newKey(), friend, "Key Reader", "80.00", "");
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+		assertThat(requests()).hasCount(1);
+		assertThat(button("Statement")).isFocused();
+	}
+
+	@Test
 	void aRequestThatWasPaidInTheMeantimeCannotBeCancelled() {
 		UUID payer = this.wallet.openAccountWith("Web Prompt", "500.00");
 		UUID asker = this.wallet.openAccount("Web Slow");
@@ -1039,6 +1076,19 @@ class WebAppTest {
 
 		assertThat(devices).hasCount(1);
 		assertThat(this.wallet.getWithToken(lostPhone, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void theKeyboardFocusStaysNearADeviceThatIsGone() {
+		this.wallet.openAccount("Key Phone");
+		this.wallet.tokenOf("Key Phone");
+		logInAs("Key Phone");
+		button("Security").click();
+
+		button("Log out Unknown device").press("Enter");
+
+		assertThat(this.page.getByRole(AriaRole.LISTITEM)).hasCount(1);
+		assertThat(heading("Where you are logged in")).isFocused();
 	}
 
 	@Test
