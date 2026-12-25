@@ -545,6 +545,8 @@ class WebAppTest {
 		assertThat(this.page.locator(".cash-code")).isHidden();
 		assertThat(this.page.getByText(
 				"The code can’t be shown again. If you don’t have it, cancel it and get a new one.")).isVisible();
+		assertThat(this.page.getByText("If you did not ask for this code, change your password under Security."))
+			.isVisible();
 		assertThat(this.page.getByText("After you press Done")).isHidden();
 		button("Cancel this code").click();
 
@@ -601,6 +603,57 @@ class WebAppTest {
 		assertThat(openCode()).isHidden();
 		button("Done").click();
 		assertThat(openCode()).isVisible();
+	}
+
+	@Test
+	void aSlowCancellationAlsoRemovesTheCodeAfterItsSlipWasClosed() {
+		this.wallet.openAccountWith("Code Hasty", "1000.00");
+		logInAs("Code Hasty");
+		getCode();
+		List<Route> held = new ArrayList<>();
+		this.page.route("**/api/cash-out-codes", (route) -> {
+			if (route.request().method().equals("DELETE")) {
+				held.add(route);
+			}
+			else {
+				route.resume();
+			}
+		});
+		button("Cancel this code").click();
+		this.page.waitForCondition(() -> !held.isEmpty());
+		button("Done").click();
+		assertThat(openCode()).isVisible();
+
+		held.getFirst().resume();
+
+		assertThat(openCode()).isHidden();
+	}
+
+	/** Without this, the customer could open the old code, and give up the new one because the old one ended. */
+	@Test
+	void theWalletKnowsAChangedCodeWithoutAskingTheServer() {
+		UUID account = this.wallet.openAccountWith("Code Changer", "1000.00");
+		this.wallet.cashOutCodeAs("Code Changer", account, "300.00");
+		logInAs("Code Changer");
+		assertThat(openCode()).containsText("₱300.00");
+		this.page.route("**/api/cash-out-codes", (route) -> {
+			if (route.request().method().equals("GET")) {
+				route.abort();
+			}
+			else {
+				route.resume();
+			}
+		});
+
+		getCode();
+		button("Done").click();
+		assertThat(openCode()).containsText("₱400.00");
+		viewCode().click();
+		assertThat(this.page.locator(".cash-code")).isHidden();
+		button("Cancel this code").click();
+
+		assertThat(button("Send money")).isVisible();
+		assertThat(openCode()).isHidden();
 	}
 
 	/** The answer is from before there was a code, so it says nothing about the new one. */
