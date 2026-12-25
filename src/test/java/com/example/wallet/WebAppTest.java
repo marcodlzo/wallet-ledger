@@ -1591,6 +1591,39 @@ class WebAppTest {
 	}
 
 	@Test
+	void saysWhenALostPhoneMayStillBeLoggedIn() {
+		this.wallet.openAccount("Unlucky Phone");
+		String lostPhone = this.wallet.tokenOf("Unlucky Phone");
+		logInAs("Unlucky Phone");
+		button("Security").click();
+		this.page.route("**/api/sessions/*",
+				(route) -> route.fulfill(new Route.FulfillOptions().setStatus(503).setBody("{}")));
+
+		button("Log out Unknown device").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("That device is still logged in. Try again.");
+		assertThat(this.wallet.getWithToken(lostPhone, "/api/me")).hasStatus(HttpStatus.OK);
+	}
+
+	@Test
+	void aLostReplyDoesNotHideThatADeviceIsLoggedOut() {
+		this.wallet.openAccount("Lucky Phone");
+		String lostPhone = this.wallet.tokenOf("Lucky Phone");
+		logInAs("Lucky Phone");
+		button("Security").click();
+		this.page.route("**/api/sessions/*", (route) -> {
+			route.fetch();
+			route.abort();
+		});
+
+		button("Log out Unknown device").click();
+
+		assertThat(this.page.getByRole(AriaRole.LISTITEM)).hasCount(1);
+		assertThat(this.page.getByRole(AriaRole.ALERT)).isHidden();
+		assertThat(this.wallet.getWithToken(lostPhone, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
 	void theKeyboardFocusStaysNearADeviceThatIsGone() {
 		this.wallet.openAccount("Key Phone");
 		this.wallet.tokenOf("Key Phone");

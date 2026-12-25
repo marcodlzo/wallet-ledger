@@ -1,4 +1,4 @@
-import { changePassword, closeSession, getLoginActivity, getSessions } from './api.js';
+import { NoReplyError, changePassword, closeSession, getLoginActivity, getSessions } from './api.js';
 import {
   onAction, render, replaceRows, revealNotice, show, showFieldErrors, showNotice, whileBusy,
 } from './dom.js';
@@ -14,16 +14,16 @@ export function showSecurity(app, { goHome }) {
   showLogins(view);
 }
 
-/** Returns false if they can't be loaded. */
+/** Returns the sessions, or null if they can't be loaded. */
 async function showDevices(view) {
   try {
     const sessions = await getSessions();
     const list = view.querySelector('.devices');
     replaceRows(list, sessions.map((session) => toRow(view, session)), list.previousElementSibling);
-    return true;
+    return sessions;
   } catch {
     showNotice(view, 'Can’t load your devices. Check your connection.');
-    return false;
+    return null;
   }
 }
 
@@ -37,15 +37,18 @@ function toRow(view, { id, device, createdAt, current }) {
   close.setAttribute('aria-label', `Log out ${name}`);
   close.hidden = current;
   close.addEventListener('click', () => whileBusy(close, async () => {
-    let failed = false;
-    await closeSession(id).catch((error) => {
-      failed = true;
-      showNotice(view, error.message);
-    });
-    const loaded = await showDevices(view);
-    if (failed || !loaded) {
-      revealNotice(view);
+    showNotice(view, null);
+    const failure = await closeSession(id).then(() => null, (error) => error);
+    const sessions = await showDevices(view);
+    if (failure instanceof NoReplyError) {
+      // Only the reply may be lost, so the list knows best.
+      if (sessions?.some((session) => session.id === id)) {
+        showNotice(view, 'That device is still logged in. Try again.');
+      }
+    } else if (failure) {
+      showNotice(view, failure.message);
     }
+    revealNotice(view);
   }));
   return row;
 }
