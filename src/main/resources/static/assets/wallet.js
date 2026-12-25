@@ -77,7 +77,8 @@ export async function showWallet(app, profile, navigation) {
   }
 
   async function refreshRequests() {
-    showRequests(view.querySelector('.requests'), await getMoneyRequests(), {
+    const nextHeading = view.querySelector('[data-heading="entries"]');
+    showRequests(view.querySelector('.requests'), await getMoneyRequests(), nextHeading, {
       onPay: (request) => startPayingRequest(desk, request, account.id, { onPosted: refresh, onClose: clearDesk }),
       onDecline: ({ id }) => endRequest(() => declineMoneyRequest(id)),
       onCancel: ({ id }) => endRequest(() => cancelMoneyRequest(id)),

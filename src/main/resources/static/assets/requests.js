@@ -1,22 +1,25 @@
 import { payMoneyRequest } from './api.js';
 import { confirmOnce } from './confirm.js';
-import { render, show, whileBusy } from './dom.js';
+import { render, replaceRows, show, whileBusy } from './dom.js';
 import { showDay, showPesos } from './format.js';
 import { showReceipt } from './payment.js';
 
 /**
  * Lists what others ask from this person, then what they asked for. Hidden while there is nothing.
  *
+ * @param nextHeading gets the focus if the last request goes away under it
  * @param handlers.onPay called with the request that the person wants to pay
  * @param handlers.onDecline called with the request that the person will not pay
  * @param handlers.onCancel called with the request that the person takes back
  */
-export function showRequests(section, { toYou, byYou }, handlers) {
-  section.hidden = toYou.length + byYou.length === 0;
-  section.querySelector('ul').replaceChildren(
+export function showRequests(section, { toYou, byYou }, nextHeading, handlers) {
+  const rows = [
     ...toYou.map((request) => toRowToYou(request, handlers)),
     ...byYou.map((request) => toRowByYou(request, handlers)),
-  );
+  ];
+  const isEmpty = rows.length === 0;
+  replaceRows(section.querySelector('ul'), rows, isEmpty ? nextHeading : section.querySelector('h2'));
+  section.hidden = isEmpty;
 }
 
 function toRowToYou(request, { onPay, onDecline }) {

@@ -1,5 +1,5 @@
 import { changePassword, closeSession, getLoginActivity, getSessions } from './api.js';
-import { onAction, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
+import { onAction, render, replaceRows, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import { onSubmit } from './form.js';
 import { showDay, showDevice, showTime } from './format.js';
 
@@ -15,7 +15,8 @@ export function showSecurity(app, { goHome }) {
 async function showDevices(view) {
   try {
     const sessions = await getSessions();
-    view.querySelector('.devices').replaceChildren(...sessions.map((session) => toRow(view, session)));
+    const list = view.querySelector('.devices');
+    replaceRows(list, sessions.map((session) => toRow(view, session)), list.previousElementSibling);
   } catch {
     showNotice(view, 'Can’t load your devices. Check your connection.');
   }
