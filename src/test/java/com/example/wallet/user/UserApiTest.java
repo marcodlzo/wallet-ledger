@@ -9,9 +9,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -42,6 +45,18 @@ class UserApiTest {
 		this.wallet.register(mobileNumber, "Dina Santos", PASSWORD);
 
 		assertThat(this.wallet.register(mobileNumber, "Someone Else", PASSWORD)).hasStatus(HttpStatus.CONFLICT);
+	}
+
+	/** PostgreSQL repeats the whole number in the detail of its error, and logs are not secret. */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void aNumberThatIsAlreadyRegisteredStaysOutOfTheLog(CapturedOutput output) {
+		String mobileNumber = newMobileNumber();
+		this.wallet.register(mobileNumber, "Dina Santos", PASSWORD);
+
+		this.wallet.register(mobileNumber, "Someone Else", PASSWORD);
+
+		assertThat(output).contains("users_mobile_number_key").doesNotContain(mobileNumber);
 	}
 
 	@ParameterizedTest
