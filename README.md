@@ -273,7 +273,7 @@ Business errors use the RFC 9457 problem format:
 - **Every request checks that the login still exists.** That costs one query per request. Without it, a stolen token would keep working until it expires.
 - **The entry list continues after a transaction, not at a page number.** Page numbers shift when money arrives, so entries would show up twice.
 - **Rate limits are counted in PostgreSQL.** They hold when several servers run, and they survive a restart.
-- **Metrics have their own token.** They show how much business the whole wallet does, so customers and agents can't read them. Prometheus is a program and not a user, so it gets a secret from the configuration instead of a login. The same rule covers everything under `/actuator` except the health check.
+- **Metrics have their own token.** They show how much business the whole wallet does, so customers and agents can't read them. Prometheus is a program and not a user, so it gets a secret from the configuration instead of a login. The same rule covers everything under `/actuator` except the health check and its liveness and readiness probes.
 - **The daily limit is per user, not per account.** A limit per account could be avoided by opening a second account. A lock on the user makes their transfers queue, so two at once cannot both use the last of the limit.
 - **Light and dark theme are the same list of named colors.** A test calculates the contrast of text in both, so a new color cannot make it hard to read.
 - **The web page keeps its token in `sessionStorage`.** It is sent in a header, so there is no cookie for another site to abuse (CSRF). The risk is an injected script, which the Content Security Policy blocks.
