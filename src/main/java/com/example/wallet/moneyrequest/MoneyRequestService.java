@@ -107,7 +107,9 @@ class MoneyRequestService {
 				request.getAmount(), request.getNote(), () -> {
 					// The daily limit locks the user too. Everything locks accounts, then users, then its own rows.
 					this.users.lock(userId);
-					close(requestId, MoneyRequest.Status.PAID);
+					if (!close(requestId, MoneyRequest.Status.PAID)) {
+						throw new RequestClosedException();
+					}
 				});
 	}
 
@@ -123,14 +125,17 @@ class MoneyRequestService {
 	private void close(UUID requestId, Optional<MoneyRequest> found, MoneyRequest.Status outcome) {
 		MoneyRequest request = found.orElseThrow(() -> new MoneyRequestNotFoundException(requestId));
 		if (request.statusAt(Instant.now()) != outcome) {
-			this.transaction.executeWithoutResult((status) -> close(requestId, outcome));
+			this.transaction.executeWithoutResult((status) -> {
+				// The same change may have been made since the request was read.
+				if (!close(requestId, outcome) && this.requests.findStatus(requestId) != outcome) {
+					throw new RequestClosedException();
+				}
+			});
 		}
 	}
 
-	private void close(UUID requestId, MoneyRequest.Status outcome) {
-		if (this.requests.close(requestId, outcome, Instant.now()) == 0) {
-			throw new RequestClosedException();
-		}
+	private boolean close(UUID requestId, MoneyRequest.Status outcome) {
+		return this.requests.close(requestId, outcome, Instant.now()) == 1;
 	}
 
 	/** Someone without an account can't pay, and the agent of a counter has none. */

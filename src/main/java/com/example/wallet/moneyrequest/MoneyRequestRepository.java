@@ -27,6 +27,10 @@ interface MoneyRequestRepository extends JpaRepository<MoneyRequest, UUID> {
 			""")
 	int close(UUID id, MoneyRequest.Status outcome, Instant now);
 
+	/** Reads the row again, even if this request was loaded before. */
+	@Query("select r.status from MoneyRequest r where r.id = :id")
+	MoneyRequest.Status findStatus(UUID id);
+
 	/** What this user can still pay, with the person who asks for it. */
 	@Query("""
 			select r, u from MoneyRequest r join User u on u.id = r.requesterId

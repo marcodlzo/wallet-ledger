@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -464,6 +465,59 @@ class MoneyRequestApiTest {
 			assertThat(payment.get()).hasStatus(HttpStatus.CONFLICT);
 		}
 		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
+	}
+
+	@Test
+	void decliningOrCancellingTwiceAtOnceIsFine() throws Exception {
+		UUID ana = this.wallet.openAccount("Request Double");
+		this.wallet.openAccount("Asked Double");
+		String declined = ask(ana, "Asked Double", "100.00", "");
+		String cancelled = ask(ana, "Asked Double", "100.00", "");
+
+		assertThat(whileClosing(declined, "DECLINED", () -> decline("Asked Double", declined)))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(whileClosing(cancelled, "CANCELLED", () -> cancel("Request Double", cancelled)))
+			.hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void decliningWhileTheRequestIsCancelledOrPaidIsRefused() throws Exception {
+		UUID ana = this.wallet.openAccount("Request Crossed");
+		this.wallet.openAccount("Asked Crossed");
+		String cancelled = ask(ana, "Asked Crossed", "100.00", "");
+		String paid = ask(ana, "Asked Crossed", "100.00", "");
+
+		assertThat(whileClosing(cancelled, "CANCELLED", () -> decline("Asked Crossed", cancelled)))
+			.hasStatus(HttpStatus.CONFLICT);
+		assertThat(whileClosing(paid, "PAID", () -> decline("Asked Crossed", paid))).hasStatus(HttpStatus.CONFLICT);
+	}
+
+	/** Unlike declining, a second payment with another key must not look as if it moved money. */
+	@Test
+	void payingWhileTheRequestIsPaidIsRefused() throws Exception {
+		UUID ana = this.wallet.openAccount("Request Paid");
+		UUID ben = this.wallet.openAccountWith("Asked Paid", "1000.00");
+		String request = ask(ana, "Asked Paid", "100.00", "");
+
+		assertThat(whileClosing(request, "PAID", () -> this.wallet.payRequest(newKey(), request, ben)))
+			.hasStatus(HttpStatus.CONFLICT);
+		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
+	}
+
+	/** Sends a second change that finds the request open, and then waits until the first one is committed. */
+	private MvcTestResult whileClosing(String requestId, String outcome, Callable<MvcTestResult> second)
+			throws Exception {
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<MvcTestResult> result = this.tx.execute((status) -> {
+				this.jdbc.sql("UPDATE money_requests SET status = ?, closed_at = now() WHERE id = ?::uuid")
+					.params(outcome, requestId)
+					.update();
+				Future<MvcTestResult> waiting = executor.submit(second);
+				waitUntilSomeoneIsBlockedByThisTransaction(this.jdbc);
+				return waiting;
+			});
+			return result.get();
+		}
 	}
 
 	private MvcTestResult decline(String person, String requestId) {
