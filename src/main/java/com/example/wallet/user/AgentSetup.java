@@ -20,22 +20,17 @@ class AgentSetup implements ApplicationRunner {
 
 	AgentSetup(UserService users, AgentProperties agent) {
 		if (agent.isConfigured()) {
-			check(agent);
+			checkMobileNumber(agent.mobileNumber());
 		}
 		this.users = users;
 		this.agent = agent;
 	}
 
-	/** The same rules as for a registration. The messages leave out the values, because logs are not secret. */
-	private static void check(AgentProperties agent) {
-		if (!agent.mobileNumber().matches(User.PH_MOBILE_NUMBER)) {
+	/** The same rule as for a registration. The message leaves out the value, because logs are not secret. */
+	private static void checkMobileNumber(String mobileNumber) {
+		if (!mobileNumber.matches(User.PH_MOBILE_NUMBER)) {
 			throw new IllegalStateException(
 					"wallet.agent.mobile-number must be a Philippine mobile number, such as +639171234567");
-		}
-		int length = (agent.password() != null) ? agent.password().length() : 0;
-		if (length < User.MIN_PASSWORD_LENGTH || length > User.MAX_PASSWORD_LENGTH) {
-			throw new IllegalStateException("wallet.agent.password must have %d to %d characters"
-				.formatted(User.MIN_PASSWORD_LENGTH, User.MAX_PASSWORD_LENGTH));
 		}
 	}
 

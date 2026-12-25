@@ -44,17 +44,31 @@ public class UserService {
 		return this.users.findById(userId).orElseThrow();
 	}
 
-	/** Never changes the password of an existing agent, who may have chosen a new one through the API. */
+	/**
+	 * Never changes the password of an existing agent, who may have chosen a new one through the API.
+	 * @param password only needed to create the agent, so it can be missing afterwards
+	 */
 	void ensureAgentExists(String mobileNumber, String password) {
 		Optional<User> existing = this.users.findByMobileNumber(mobileNumber);
 		if (existing.isEmpty()) {
+			checkAgentPassword(password);
 			create(mobileNumber, "Cash-in agent", password, Role.AGENT);
 		}
 		else if (existing.get().getRole() != Role.AGENT) {
 			throw new IllegalStateException("The configured agent mobile number belongs to a normal user");
 		}
-		else if (!this.passwordEncoder.matches(password, existing.get().getPasswordHash())) {
+		else if (password != null && !password.isBlank()
+				&& !this.passwordEncoder.matches(password, existing.get().getPasswordHash())) {
 			logger.warn("wallet.agent.password is not the current password of the agent. It was not changed.");
+		}
+	}
+
+	/** The same rule as for a registration. The message leaves out the password, because logs are not secret. */
+	private static void checkAgentPassword(String password) {
+		int length = (password != null) ? password.length() : 0;
+		if (length < User.MIN_PASSWORD_LENGTH || length > User.MAX_PASSWORD_LENGTH) {
+			throw new IllegalStateException("wallet.agent.password must have %d to %d characters"
+				.formatted(User.MIN_PASSWORD_LENGTH, User.MAX_PASSWORD_LENGTH));
 		}
 	}
 

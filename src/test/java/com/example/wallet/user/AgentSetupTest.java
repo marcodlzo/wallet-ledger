@@ -84,6 +84,30 @@ class AgentSetupTest {
 		assertThat(this.wallet.login(mobileNumber, PASSWORD)).hasStatusOk();
 	}
 
+	/** The password is a secret that is only needed once, so it can be removed after the first start. */
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "", " " })
+	void startsWithoutThePasswordOfAnExistingAgent(String password, CapturedOutput output) {
+		String mobileNumber = newMobileNumber();
+		start(mobileNumber, PASSWORD);
+
+		assertThatNoException().isThrownBy(() -> start(mobileNumber, password));
+
+		assertThat(output).doesNotContain("wallet.agent.password");
+		assertThat(this.wallet.login(mobileNumber, PASSWORD)).hasStatusOk();
+	}
+
+	@Test
+	void startsWithAShortPasswordIfTheAgentExists(CapturedOutput output) {
+		String mobileNumber = newMobileNumber();
+		start(mobileNumber, PASSWORD);
+
+		assertThatNoException().isThrownBy(() -> start(mobileNumber, "elevenchars"));
+
+		assertThat(output).contains("WARN").contains("wallet.agent.password").doesNotContain("elevenchars");
+	}
+
 	private void start(String mobileNumber, String password) {
 		new AgentSetup(this.users, new AgentProperties(mobileNumber, password)).run(null);
 	}

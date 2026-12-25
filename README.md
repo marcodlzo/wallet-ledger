@@ -103,7 +103,7 @@ The quickest way needs only Docker. It builds the app and starts it with a datab
 docker compose -f compose.demo.yaml up --build
 ```
 
-To work on the code, you need JDK 21 or newer, and Docker running. The app starts its own PostgreSQL container. The two variables create the cash-in agent.
+To work on the code, you need JDK 21 or newer, and Docker running. The app starts its own PostgreSQL container. The two variables create the cash-in agent. The password is only needed until the agent exists.
 
 ```bash
 export WALLET_AGENT_MOBILE_NUMBER=+639170000001
