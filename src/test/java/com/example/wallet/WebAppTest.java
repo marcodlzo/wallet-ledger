@@ -1008,6 +1008,24 @@ class WebAppTest {
 	}
 
 	@Test
+	void aPasswordChangeWithALostReplySaysThatItMayHaveWorked() {
+		this.wallet.openAccount("Unsure");
+		loseTheFirstReplyTo("**/api/me/password");
+		logInAs("Unsure");
+		button("Security").click();
+		field("Current password").fill(WalletApi.PASSWORD);
+		field("New password").fill("a-brand-new-password");
+		button("Change password").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("The server did not answer, so your password may or may "
+				+ "not have changed. Try again. If your current password is refused, the new one is already active.");
+		button("Change password").click();
+
+		assertThat(field("Current password")).hasAccessibleDescription(
+				"This is not your current password. If the last try went through, the new one is already active.");
+	}
+
+	@Test
 	void aCustomerLogsOutALostPhone() {
 		this.wallet.openAccount("Lost Phone");
 		String lostPhone = this.wallet.tokenOf("Lost Phone");
