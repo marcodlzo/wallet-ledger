@@ -16,6 +16,7 @@ import {
  * @param payment.describeLimit loads a sentence about how much the person can send, if there is a limit
  * @param payment.recentRecipients loads people to choose from, if there are any
  * @param payment.takesNote whether the person can add a note
+ * @param payment.warning what the review says instead of that the payment can't be undone
  * @param payment.post moves the money, given { accountId, amount, note } and the idempotency key
  * @param payment.onPosted called with the receipt
  * @param payment.closeLabel what the button that leaves the first step says, if not "Cancel"
@@ -98,6 +99,7 @@ function review(slot, payment, { mobileNumber, amount, note, recipient }, typed)
     mobileNumber: showMobileNumber(mobileNumber),
     amount: showPesos(amount),
     note,
+    ...(payment.warning && { warning: payment.warning }),
   });
   view.querySelector('[data-field="note"]').hidden = !note;
   confirmOnce(view, {

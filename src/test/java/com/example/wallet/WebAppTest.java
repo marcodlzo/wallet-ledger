@@ -169,6 +169,8 @@ class WebAppTest {
 		assertThat(heading("Counter")).isVisible();
 		enterPayment("Web Ana", "1,500");
 		assertThat(this.page.getByText("We••• A.")).isVisible();
+		assertThat(this.page.locator(".desk")).containsText("You can take a cash-in back for 24 hours");
+		assertThat(this.page.locator(".desk")).not().containsText("can’t be undone");
 		button("Cash in ₱1,500.00").click();
 		assertThat(this.page.getByText("Posted", exact())).isVisible();
 		button("Log out").click();
@@ -180,6 +182,7 @@ class WebAppTest {
 		this.page.getByLabel("Note (optional)").fill("Para sa <b>tanghalian</b>");
 		enterPayment("Web Ben", "120.75");
 		assertThat(this.page.getByText("We••• B.")).isVisible();
+		assertThat(this.page.locator(".desk")).containsText("This can’t be undone. Make sure the name matches.");
 		button("Send ₱120.75").click();
 		assertThat(this.page.getByText("Posted", exact())).isVisible();
 		button("Done").click();
