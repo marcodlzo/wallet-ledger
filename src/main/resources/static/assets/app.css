@@ -635,8 +635,8 @@ td + td {
 }
 
 .drawer {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
+  display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 1rem;
   margin-top: 1rem;
