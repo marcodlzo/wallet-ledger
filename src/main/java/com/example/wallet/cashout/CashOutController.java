@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 import com.example.wallet.cashout.CashOutService.NewCode;
+import com.example.wallet.cashout.CashOutService.OpenCode;
 import com.example.wallet.cashout.CashOutService.PaidOut;
 import com.example.wallet.money.Money;
 import com.example.wallet.security.CurrentSessionId;
@@ -42,6 +43,14 @@ class CashOutController {
 	NewCode createCode(@CurrentUserId UUID userId, @CurrentSessionId UUID sessionId,
 			@Valid @RequestBody CodeRequest request) {
 		return this.cashOuts.createCode(userId, sessionId, request.accountId(), Money.ofPesos(request.amount()));
+	}
+
+	/** Lets the customer find the code that still works, but never its digits. Without one, the answer is empty. */
+	@GetMapping("/api/cash-out-codes")
+	ResponseEntity<OpenCode> openCode(@CurrentUserId UUID userId) {
+		return this.cashOuts.findOpenCode(userId)
+			.map(ResponseEntity::ok)
+			.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
 	/** Lets the customer see that the agent used the code, so they know that cash is due. */
