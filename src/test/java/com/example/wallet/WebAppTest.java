@@ -1416,6 +1416,20 @@ class WebAppTest {
 		assertThat(number).hasAccessibleDescription("No wallet uses this number. Check that it is correct.");
 	}
 
+	/** The focus is already in the field, so moving it there again says nothing. */
+	@Test
+	void screenReadersHearWhatIsWrongWithTheFieldTheyAreIn() {
+		this.wallet.openAccountWith("Listener", "100.00");
+		logInAs("Listener");
+		button("Cash out").click();
+
+		field("Amount").fill("1.234");
+		field("Amount").press("Enter");
+
+		assertThat(field("Amount")).isFocused();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("Enter an amount like 250 or 250.50.");
+	}
+
 	@Test
 	void explainsAFailedLoginAndATakenNumber() {
 		logIn(this.wallet.mobileNumberOf("Forgetful"), "not-the-password");
