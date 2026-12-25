@@ -1397,6 +1397,48 @@ class WebAppTest {
 	}
 
 	@Test
+	void olderEntriesCannotBeAddedWhileTheFilterChanges() {
+		UUID account = this.wallet.openAccount("Filter Hurry");
+		for (int i = 0; i < 23; i++) {
+			this.wallet.cashIn(WalletApi.newKey(), account, "1.00");
+		}
+		logInAs("Filter Hurry");
+		assertThat(entries()).hasCount(20);
+		assertThat(button("Show older entries")).isVisible();
+		Runnable answer = holdTheAnswerFrom("**/entries?direction=IN",
+				() -> this.page.getByLabel("Show").selectOption("Money in"));
+
+		assertThat(button("Show older entries")).isHidden();
+		answer.run();
+
+		assertThat(entries()).hasCount(20);
+		button("Show older entries").click();
+		assertThat(entries()).hasCount(23);
+	}
+
+	@Test
+	void olderEntriesThatArriveAfterTheListStartedAgainAreIgnored() {
+		UUID account = this.wallet.openAccount("Filter Undo");
+		for (int i = 0; i < 43; i++) {
+			this.wallet.cashIn(WalletApi.newKey(), account, "1.00");
+		}
+		logInAs("Filter Undo");
+		button("Show older entries").click();
+		assertThat(entries()).hasCount(40);
+		Runnable answer = holdTheAnswerFrom("**/entries?direction=BOTH&before=*",
+				() -> button("Show older entries").click());
+
+		this.page.getByLabel("Show").selectOption("Money out");
+		assertThat(entries()).hasCount(0);
+		this.page.getByLabel("Show").selectOption("All entries");
+		assertThat(entries()).hasCount(20);
+		answer.run();
+
+		assertThat(entries()).hasCount(20);
+		assertThat(button("Show older entries")).isVisible();
+	}
+
+	@Test
 	void loadsOlderEntriesOnRequest() {
 		UUID account = this.wallet.openAccount("Regular");
 		for (int i = 0; i < 23; i++) {
