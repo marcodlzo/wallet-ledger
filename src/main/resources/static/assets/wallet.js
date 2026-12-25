@@ -154,8 +154,14 @@ export async function showWallet(app, profile, navigation) {
   copy.hidden = !navigator.clipboard;
   copy.addEventListener('click', async () => {
     await navigator.clipboard.writeText(showMobileNumber(profile.mobileNumber).replaceAll(' ', ''));
+    // Screen readers read the label of the button, never this text, so they get their own.
+    const status = copy.nextElementSibling;
     copy.textContent = 'Copied';
-    setTimeout(() => { copy.textContent = 'Copy'; }, 2000);
+    status.textContent = 'Your mobile number is copied.';
+    setTimeout(() => {
+      copy.textContent = 'Copy';
+      status.textContent = '';
+    }, 2000);
   });
   direction.addEventListener('change', () => {
     shown = new Set();
