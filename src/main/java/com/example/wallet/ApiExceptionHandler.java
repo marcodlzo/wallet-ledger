@@ -16,6 +16,7 @@ import com.example.wallet.moneyrequest.RequestClosedException;
 import com.example.wallet.moneyrequest.SelfRequestException;
 import com.example.wallet.ratelimit.RateLimitedException;
 import com.example.wallet.user.InvalidLoginException;
+import com.example.wallet.user.LoginEndedException;
 import com.example.wallet.user.MobileNumberTakenException;
 import com.example.wallet.user.WeakPasswordException;
 import com.example.wallet.user.WrongPasswordException;
@@ -113,6 +114,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(InvalidLoginException ex) {
 		return problem(HttpStatus.UNAUTHORIZED, "Login failed", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(LoginEndedException ex) {
+		return problem(HttpStatus.UNAUTHORIZED, "Login ended", ex);
 	}
 
 	@ExceptionHandler

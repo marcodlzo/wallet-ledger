@@ -6,6 +6,7 @@ import java.util.UUID;
 import com.example.wallet.cashout.CashOutService.NewCode;
 import com.example.wallet.cashout.CashOutService.PaidOut;
 import com.example.wallet.money.Money;
+import com.example.wallet.security.CurrentSessionId;
 import com.example.wallet.security.CurrentUserId;
 import com.example.wallet.user.User;
 import jakarta.validation.Valid;
@@ -38,8 +39,9 @@ class CashOutController {
 	/** For the customer. A new code replaces the one before it. */
 	@PostMapping("/api/cash-out-codes")
 	@ResponseStatus(HttpStatus.CREATED)
-	NewCode createCode(@CurrentUserId UUID userId, @Valid @RequestBody CodeRequest request) {
-		return this.cashOuts.createCode(userId, request.accountId(), Money.ofPesos(request.amount()));
+	NewCode createCode(@CurrentUserId UUID userId, @CurrentSessionId UUID sessionId,
+			@Valid @RequestBody CodeRequest request) {
+		return this.cashOuts.createCode(userId, sessionId, request.accountId(), Money.ofPesos(request.amount()));
 	}
 
 	/** Lets the customer see that the agent used the code, so they know that cash is due. */
