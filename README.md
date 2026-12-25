@@ -26,6 +26,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Guessed passwords | A mobile number has 5 attempts in 15 minutes, counted from the first one. All devices that never logged in to it share them. A device that did has 5 attempts of its own. | `UserApiTest`, `KnownDeviceApiTest` |
 | A stranger who enters wrong passwords to lock the owner out | The stranger can't use up the attempts of the owner's own devices. | `KnownDeviceApiTest`, `WebAppTest` |
 | Someone who tries to get in unnoticed | The Security page lists the last logins and wrong passwords, with the kind of device and whether it is new. | `LoginActivityApiTest`, `WebAppTest` |
+| Cash collected with a code from a stolen login | Changing the password or logging out a device also ends the open cash-out code, in the same database transaction. | `CashOutApiTest` |
 | A stolen login | A user can send and cash out at most 50,000 pesos a day, over all their accounts. | `DailyLimitTest`, `ConcurrentTransferTest` |
 | A login that fills the database with accounts | A user can have at most 100 accounts. | `AccountApiTest` |
 | A lost phone | The user can log out any device, or all others by changing the password. The token stops working at once. | `SessionApiTest`, `WebAppTest` |
@@ -209,9 +210,9 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | POST | `/api/login` | Anyone | Get an access token, and a device token for later logins |
 | POST | `/api/logout` | User | End this login |
 | GET | `/api/me` | User | Show your profile |
-| POST | `/api/me/password` | User | Change your password, and log out all other devices |
+| POST | `/api/me/password` | User | Change your password, log out all other devices, and end your cash-out code |
 | GET | `/api/sessions` | User | List the devices where you are logged in |
-| DELETE | `/api/sessions/{id}` | User | Log out one device |
+| DELETE | `/api/sessions/{id}` | User | Log out one device, and end your cash-out code |
 | GET | `/api/login-activity` | User | List your last 10 logins, and the last 10 wrong passwords |
 | POST | `/api/accounts` | User | Open an account. You can have 100. |
 | GET | `/api/accounts` | User | List your accounts |

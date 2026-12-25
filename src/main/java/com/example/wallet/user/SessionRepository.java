@@ -14,7 +14,7 @@ interface SessionRepository extends JpaRepository<Session, UUID> {
 
 	@Modifying
 	@Query("delete from Session s where s.id = :id and s.userId = :userId")
-	void deleteOwnedBy(UUID userId, UUID id);
+	int deleteOwnedBy(UUID userId, UUID id);
 
 	@Modifying
 	@Query("delete from Session s where s.userId = :userId and s.id <> :keptId")
