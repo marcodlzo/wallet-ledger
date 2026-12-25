@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.example.wallet.account.Account;
 import com.example.wallet.account.AccountService;
@@ -100,9 +101,16 @@ class CashOutService {
 		CashOutCode consent = this.codes
 			.findFirstByUserIdAndCodeHashOrderByCreatedAtDesc(customer.getId(), hash(customer.getId(), code))
 			.orElseThrow(CodeNotAcceptedException::new);
+		AtomicBoolean used = new AtomicBoolean();
 		Receipt receipt = this.ledger.cashOut(agentId, idempotencyKey, customer.getId(), consent.getAccountId(),
-				consent.getAmount(), () -> use(consent, customer.getId()));
-		this.limiter.reset(attemptKey);
+				consent.getAmount(), () -> {
+					use(consent, customer.getId());
+					used.set(true);
+				});
+		// The retry of an old cash-out uses no code. If it reset the count, guessing would never end.
+		if (used.get()) {
+			this.limiter.reset(attemptKey);
+		}
 		return new PaidOut(receipt.transactionId(), customer.maskedName(), receipt.amount(), receipt.createdAt());
 	}
 
