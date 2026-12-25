@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
@@ -224,6 +225,30 @@ class CashOutApiTest {
 
 		assertThat(this.wallet.cashOut(newKey(), "Payout Target", code)).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
+	}
+
+	/** Otherwise an agent could go on guessing forever, with an old cash-out sent again after every 4 guesses. */
+	@Test
+	void retryingAnOldCashOutDoesNotAllowMoreGuesses() {
+		UUID account = this.wallet.openAccountWith("Payout Patient", "1000.00");
+		String key = newKey();
+		String old = newCode("Payout Patient", account, "100.00");
+		assertThat(this.wallet.cashOut(key, "Payout Patient", old)).hasStatus(HttpStatus.CREATED);
+		String code = newCode("Payout Patient", account, "200.00");
+		String wrong = Stream.of("100000", "200000", "300000")
+			.filter((guess) -> !guess.equals(old) && !guess.equals(code))
+			.findFirst()
+			.orElseThrow();
+
+		for (int i = 0; i < 4; i++) {
+			assertThat(this.wallet.cashOut(newKey(), "Payout Patient", wrong))
+				.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		}
+		assertThat(this.wallet.cashOut(key, "Payout Patient", old)).hasStatus(HttpStatus.CREATED);
+		this.wallet.cashOut(newKey(), "Payout Patient", wrong);
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Patient", code)).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("900.00");
 	}
 
 	@Test
