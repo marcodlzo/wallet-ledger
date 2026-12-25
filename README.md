@@ -23,7 +23,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Paying the wrong person | The payer sees a masked name, such as "Be••• S.", before confirming. | `RecipientApiTest`, `WebAppTest` |
 | Spending or viewing another user's money | Every request is checked against the owner of the account. | `LedgerApiTest`, `AccountApiTest` |
 | Users creating money for themselves | Only an agent can cash in, and nobody can become an agent through the API. | `LedgerApiTest` |
-| Guessed passwords | After 5 wrong passwords, a mobile number is locked for 15 minutes on every device that never logged in to it. A device that did has 5 attempts of its own. | `UserApiTest`, `KnownDeviceApiTest` |
+| Guessed passwords | A mobile number has 5 attempts in 15 minutes, counted from the first one. All devices that never logged in to it share them. A device that did has 5 attempts of its own. | `UserApiTest`, `KnownDeviceApiTest` |
 | A stranger who enters wrong passwords to lock the owner out | The stranger can't use up the attempts of the owner's own devices. | `KnownDeviceApiTest`, `WebAppTest` |
 | Someone who tries to get in unnoticed | The Security page lists the last logins and wrong passwords, with the kind of device and whether it is new. | `LoginActivityApiTest`, `WebAppTest` |
 | A stolen login | A user can send and cash out at most 50,000 pesos a day, over all their accounts. | `DailyLimitTest`, `ConcurrentTransferTest` |
@@ -35,7 +35,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | A request for money that is paid twice, or after it was cancelled | The request is closed in the same database transaction as the transfer. Only an open request can be paid. | `MoneyRequestApiTest`, `WebAppTest` |
 | Someone who floods people with requests for money | A user can send 20 requests a day, and 5 to the same person. | `MoneyRequestApiTest`, `WebAppTest` |
 | Seeing or answering a request between other people | Only the person who was asked can pay or decline, and only the person who asked can cancel. | `MoneyRequestApiTest` |
-| A cash-out that the customer did not agree to | The agent needs a code from the customer. It works once, for 10 minutes, and 5 wrong codes lock it. | `CashOutApiTest`, `WebAppTest` |
+| A cash-out that the customer did not agree to | The agent needs a code from the customer. It works once, for 10 minutes. Each customer has 5 attempts in 15 minutes, counted from the first one, and a new code gives no new attempts. | `CashOutApiTest`, `WebAppTest` |
 | An agent who says that a code did not work, and keeps the cash | The customer's page shows when the code was used, and how much cash is due. | `CashOutApiTest`, `WebAppTest` |
 | An agent whose cash does not match the records | The counter shows what the agent received and paid out today, to count the drawer against. | `CounterApiTest`, `WebAppTest` |
 | A balance changed by hand | Every night, all balances are compared with their entries. A mismatch is logged and counted. | `LedgerCheckTest` |
@@ -89,7 +89,7 @@ sequenceDiagram
 - `sessions` holds one row per login. A token only works while its row exists.
 - `known_devices` holds a hash of the token of each device that logged in, until it was not used for 90 days.
 - `login_attempts` holds the logins and wrong passwords of the last 30 days, but never the password that was typed.
-- `rate_limits` counts recent login attempts, recipient lookups, requests for money and cash-out codes.
+- `rate_limits` counts recent login attempts, wrong current passwords, recipient lookups, requests for money, new cash-out codes and wrong cash-out codes.
 
 The balance on `accounts` is a stored copy, so reading it does not add up the whole history. A test checks that the copy always equals the sum of the entries.
 
@@ -257,7 +257,7 @@ Business errors use the RFC 9457 problem format:
 | 404 | The account, cash-in or request for money does not exist or belongs to someone else, or no account uses the mobile number |
 | 409 | The mobile number is already registered, the cash-in was already reversed, or the request for money is no longer open |
 | 422 | Insufficient funds, the daily limit, a reversal after 24 hours, a cash-out code that is not accepted, a wrong current password, or a key that was already used for a different request |
-| 429 | Too many login attempts, recipient lookups, requests for money, new cash-out codes or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
+| 429 | Too many login attempts, wrong current passwords, recipient lookups, requests for money, new cash-out codes or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
 
 ## Design choices
 
@@ -285,7 +285,7 @@ Business errors use the RFC 9457 problem format:
 
 ## Known limits
 
-- Anyone can still lock a mobile number for 15 minutes on devices that never logged in to it. The owner then has to wait, or use a device that did.
+- Anyone can still use up the 5 attempts of a mobile number on devices that never logged in to it. The owner then has to wait until 15 minutes after the first attempt, or use a device that did.
 - A device disappears from the list on the Security page when its login expires, after 30 minutes. From then on, it is only forgotten by changing the password, or when it was not used for 90 days.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
 - The counters in the metrics start at zero after a restart, and each server has its own. Prometheus handles both, but for exact numbers, ask the ledger.
