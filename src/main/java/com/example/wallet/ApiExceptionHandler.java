@@ -2,6 +2,7 @@ package com.example.wallet;
 
 import com.example.wallet.account.AccountNotFoundException;
 import com.example.wallet.account.RecipientNotFoundException;
+import com.example.wallet.account.TooManyAccountsException;
 import com.example.wallet.cashout.CodeNotAcceptedException;
 import com.example.wallet.ledger.AlreadyReversedException;
 import com.example.wallet.ledger.CashInNotFoundException;
@@ -41,6 +42,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(RecipientNotFoundException ex) {
 		return problem(HttpStatus.NOT_FOUND, "Recipient not found", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(TooManyAccountsException ex) {
+		return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Too many accounts", ex);
 	}
 
 	@ExceptionHandler

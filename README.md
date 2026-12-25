@@ -27,6 +27,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | A stranger who enters wrong passwords to lock the owner out | The stranger can't use up the attempts of the owner's own devices. | `KnownDeviceApiTest`, `WebAppTest` |
 | Someone who tries to get in unnoticed | The Security page lists the last logins and wrong passwords, with the kind of device and whether it is new. | `LoginActivityApiTest`, `WebAppTest` |
 | A stolen login | A user can send and cash out at most 50,000 pesos a day, over all their accounts. | `DailyLimitTest`, `ConcurrentTransferTest` |
+| A login that fills the database with accounts | A user can have at most 100 accounts. | `AccountApiTest` |
 | A lost phone | The user can log out any device, or all others by changing the password. The token stops working at once. | `SessionApiTest`, `WebAppTest` |
 | Forged or expired tokens | Tokens are signed, and expire after 30 minutes. | `AccessTokenTest` |
 | Injected scripts that steal a token | Names are shown as text, and the browser only runs scripts from this app. | `WebAppTest`, `WebPageTest` |
@@ -212,7 +213,7 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | GET | `/api/sessions` | User | List the devices where you are logged in |
 | DELETE | `/api/sessions/{id}` | User | Log out one device |
 | GET | `/api/login-activity` | User | List your last 10 logins, and the last 10 wrong passwords |
-| POST | `/api/accounts` | User | Open an account |
+| POST | `/api/accounts` | User | Open an account. You can have 100. |
 | GET | `/api/accounts` | User | List your accounts |
 | GET | `/api/accounts/{id}` | Owner | Show one account |
 | GET | `/api/accounts/{id}/entries` | Owner | List the newest entries. Add `?before=<transactionId>` to continue after the last one you have, or `?direction=IN` or `OUT` for only one kind. |
@@ -258,7 +259,7 @@ Business errors use the RFC 9457 problem format:
 | 403 | Something only agents can do |
 | 404 | The account, cash-in or request for money does not exist or belongs to someone else, or no account uses the mobile number |
 | 409 | The mobile number is already registered, the cash-in was already reversed, or the request for money is no longer open |
-| 422 | Insufficient funds, the daily limit, a reversal after 24 hours, a cash-out code that is not accepted, a wrong current password, or a key that was already used for a different request |
+| 422 | Insufficient funds, the daily limit, more than 100 accounts, a reversal after 24 hours, a cash-out code that is not accepted, a wrong current password, or a key that was already used for a different request |
 | 429 | Too many login attempts, wrong current passwords, recipient lookups, requests for money, new cash-out codes or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
 
 ## Design choices
