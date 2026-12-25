@@ -4,7 +4,7 @@ import {
 } from './api.js';
 import { startAsking } from './ask.js';
 import { startCashOut } from './cash-out.js';
-import { onAction, render, revealNotice, show, showNotice, whileBusy } from './dom.js';
+import { onAction, render, replaceRows, revealNotice, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
@@ -22,12 +22,20 @@ export async function showWallet(app, profile, navigation) {
   const deskAtRest = [...desk.children];
   const rows = view.querySelector('tbody');
   const older = view.querySelector('[data-action="older"]');
+  const entriesHeading = view.querySelector('[data-heading="entries"]');
   const direction = view.querySelector('#direction');
   // Transaction ids of the rows on the page: always the newest entries, without gaps.
   let shown = new Set();
   let oldest;
 
-  const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, { onClose: clearDesk }));
+  const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, {
+    onClose: () => leaveDesk(findButton(entry) ?? deskAtRest[0]),
+  }));
+
+  /** The entry can be in a new row since it was opened, or no longer on the page. */
+  function findButton({ transactionId }) {
+    return rows.querySelector(`[data-transaction-id="${transactionId}"] button`);
+  }
 
   async function refreshBalance() {
     account = await getAccount(account.id);
@@ -52,7 +60,7 @@ export async function showWallet(app, profile, navigation) {
     // Nothing in common: the filter changed, or more arrived than fits in one page. Start the list again.
     if (newItems.length === items.length) {
       shown = new Set();
-      rows.replaceChildren();
+      replaceRows(rows, [], entriesHeading);
       remember(items);
       older.hidden = !hasNext;
     }
@@ -73,14 +81,19 @@ export async function showWallet(app, profile, navigation) {
     if (asked !== direction.value || last !== oldest) {
       return;
     }
-    rows.append(...items.map(entryRow));
+    const hadFocus = document.activeElement === older;
+    const olderRows = items.map(entryRow);
+    rows.append(...olderRows);
     remember(items);
     older.hidden = !hasNext;
+    // People who use a keyboard read on where the list was cut, also when the button goes away.
+    if (hadFocus) {
+      (olderRows[0]?.querySelector('button') ?? entriesHeading).focus();
+    }
   }
 
   async function refreshRequests() {
-    const nextHeading = view.querySelector('[data-heading="entries"]');
-    showRequests(view.querySelector('.requests'), await getMoneyRequests(), nextHeading, {
+    showRequests(view.querySelector('.requests'), await getMoneyRequests(), entriesHeading, {
       onPay: (request) => startPayingRequest(desk, request, account.id, { onPosted: refresh, onClose: clearDesk }),
       onDecline: ({ id }) => endRequest(() => declineMoneyRequest(id)),
       onCancel: ({ id }) => endRequest(() => cancelMoneyRequest(id)),
@@ -116,11 +129,13 @@ export async function showWallet(app, profile, navigation) {
     }
   });
 
-  function clearDesk() {
+  function leaveDesk(nextFocus) {
     desk.replaceChildren(...deskAtRest);
-    deskAtRest[0].focus();
+    nextFocus.focus();
     refresh();
   }
+
+  const clearDesk = () => leaveDesk(deskAtRest[0]);
 
   /** Returns a message if this amount can't leave the account today. */
   async function checkAmount(amount) {
@@ -209,6 +224,7 @@ function toRow(entry, open) {
     amount: showChange(entry.amount),
     balance: showAmount(entry.balanceAfter),
   });
+  row.dataset.transactionId = entry.transactionId;
   row.querySelector('time').dateTime = entry.createdAt;
   onAction(row, 'open', open);
   row.classList.toggle('is-money-in', !entry.amount.startsWith('-'));

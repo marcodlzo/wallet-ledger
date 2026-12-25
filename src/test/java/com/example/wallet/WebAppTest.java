@@ -1793,6 +1793,44 @@ class WebAppTest {
 	}
 
 	@Test
+	void theKeyboardFocusMovesToTheOlderEntries() {
+		UUID account = this.wallet.openAccount("Key Regular");
+		for (int peso = 1; peso <= 23; peso++) {
+			this.wallet.cashIn(WalletApi.newKey(), account, peso + ".00");
+		}
+		logInAs("Key Regular");
+
+		button("Show older entries").press("Enter");
+
+		assertThat(entries()).hasCount(23);
+		assertThat(entries().nth(20).getByRole(AriaRole.BUTTON)).isFocused();
+	}
+
+	@Test
+	void theKeyboardFocusReturnsToTheEntryThatWasOpened() {
+		UUID account = this.wallet.openAccountWith("Key Opener", "100.00");
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Friend"), "30.00");
+		logInAs("Key Opener");
+
+		button("Cash in").press("Enter");
+		button("Close").press("Enter");
+		assertThat(button("Cash in")).isFocused();
+
+		// The filter shows the same entry in a new row.
+		button("Cash in").press("Enter");
+		this.page.getByLabel("Show").selectOption("Money in");
+		assertThat(entries()).hasCount(1);
+		button("Close").press("Enter");
+		assertThat(button("Cash in")).isFocused();
+
+		button("Cash in").press("Enter");
+		this.page.getByLabel("Show").selectOption("Money out");
+		assertThat(button("Cash in")).hasCount(0);
+		button("Close").press("Enter");
+		assertThat(button("Send money")).isFocused();
+	}
+
+	@Test
 	void theListStaysCompleteWhenMoneyArrivesWhileReadingOlderEntries() {
 		UUID account = this.wallet.openAccount("Busy");
 		for (int peso = 1; peso <= 23; peso++) {
