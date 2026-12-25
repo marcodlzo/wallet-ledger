@@ -95,4 +95,20 @@ class DailyLimitTest {
 		assertThat(this.dailyLimit.statusOf(userId, midnight).remaining()).hasToString("50000.00");
 	}
 
+	/** A payment from just before midnight can wait for a lock until others from after midnight are done. */
+	@Test
+	void whatWasSentTheNextDayDoesNotCount() {
+		UUID sender = this.wallet.openAccountWith("Limit Early Bird", "100.00");
+		MvcTestResult receipt = this.wallet.transfer(newKey(), sender, this.wallet.openAccount("Limit Friend"), "60.00");
+		UUID userId = this.wallet.userId("Limit Early Bird");
+		Instant midnight = Instant.parse(read(receipt, "$.createdAt"))
+			.atZone(ZoneId.of("Asia/Manila"))
+			.toLocalDate()
+			.atStartOfDay(ZoneId.of("Asia/Manila"))
+			.toInstant();
+
+		assertThat(this.dailyLimit.statusOf(userId, midnight.minusSeconds(1)).remaining()).hasToString("50000.00");
+		assertThat(this.dailyLimit.statusOf(userId, midnight).remaining()).hasToString("49940.00");
+	}
+
 }
