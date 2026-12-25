@@ -1346,6 +1346,20 @@ class WebAppTest {
 	}
 
 	@Test
+	void theWalletRefreshesWhenSeenAgainEvenIfTheTabWasSwitchedDuringTheLoad() {
+		UUID account = this.wallet.openAccountWith("Tab Switcher", "100.00");
+		Runnable answer = holdTheAnswerFrom(REQUESTS, () -> logInAs("Tab Switcher"));
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+		answer.run();
+		assertThat(balance()).hasText("₱100.00");
+		this.wallet.cashIn(WalletApi.newKey(), account, "50.00");
+
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+
+		assertThat(balance()).hasText("₱150.00");
+	}
+
+	@Test
 	void showsOnlyMoneyInOrOnlyMoneyOut() {
 		UUID account = this.wallet.openAccountWith("Entry Filter", "100.00");
 		UUID friend = this.wallet.openAccount("Friend");

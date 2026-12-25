@@ -168,6 +168,11 @@ export async function showWallet(app, profile, navigation) {
     onClose: clearDesk,
   }));
 
+  await refreshAll();
+  if (!navigation.isCurrent()) {
+    return;
+  }
+  show(app, view);
   // Money can arrive while the page is in the background.
   document.addEventListener('visibilitychange', function refreshWhenSeen() {
     if (!view.isConnected) {
@@ -176,11 +181,6 @@ export async function showWallet(app, profile, navigation) {
       refresh();
     }
   });
-
-  await refreshAll();
-  if (navigation.isCurrent()) {
-    show(app, view);
-  }
 }
 
 function describeRemaining(amount) {
