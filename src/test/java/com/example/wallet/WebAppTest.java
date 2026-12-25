@@ -282,6 +282,20 @@ class WebAppTest {
 	}
 
 	@Test
+	void theAgentIsToldNotToPayOutMoreThanTheDailyLimit() {
+		UUID account = this.wallet.openAccountWith("Limit Taker", "90000.00");
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Friend"), "30000.00");
+		String code = WalletApi.read(this.wallet.cashOutCodeAs("Limit Taker", account, "20000.01"), "$.code");
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+
+		enterCode("Limit Taker", code);
+
+		assertThat(this.page.getByRole(AriaRole.ALERT))
+			.hasText("This is more than the customer can still take out today. Don’t pay out any cash.");
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("60000.00");
+	}
+
+	@Test
 	void theCustomerSeesThatTheirCodeWasUsed() {
 		this.wallet.openAccountWith("Cash Watcher", "1000.00");
 		logInAs("Cash Watcher");

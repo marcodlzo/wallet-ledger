@@ -2,6 +2,7 @@ package com.example.wallet.cashout;
 
 import static com.example.wallet.DatabaseLocks.waitUntilSomeoneIsBlockedByThisTransaction;
 import static com.example.wallet.WalletApi.PASSWORD;
+import static com.example.wallet.WalletApi.body;
 import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -447,6 +448,21 @@ class CashOutApiTest {
 		assertThat(read(refused, "$.title")).isEqualTo("Daily limit reached");
 		assertThat(this.wallet.cashOut(newKey(), "Payout Limit", rest)).hasStatus(HttpStatus.CREATED);
 		assertThat(read(this.wallet.getAs("Payout Limit", "/api/transfer-limit"), "$.remaining")).isEqualTo("0.00");
+	}
+
+	/** How much a customer has left to spend is not the business of the agent. */
+	@Test
+	void theAgentDoesNotLearnHowMuchTheCustomerCanStillSpend() {
+		UUID account = this.wallet.openAccountWith("Payout Private", "90000.00");
+		this.wallet.transfer(newKey(), account, this.wallet.openAccount("Payout Other"), "30000.00");
+
+		MvcTestResult refused = this.wallet.cashOut(newKey(), "Payout Private",
+				newCode("Payout Private", account, "20000.01"));
+
+		assertThat(refused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(read(refused, "$.title")).isEqualTo("Daily limit reached");
+		assertThat(read(refused, "$.detail")).isEqualTo("This is more than the customer can still take out today");
+		assertThat(body(refused)).doesNotContain("20000");
 	}
 
 	@Test
