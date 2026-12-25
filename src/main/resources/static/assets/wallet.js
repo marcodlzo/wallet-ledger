@@ -67,8 +67,10 @@ export async function showWallet(app, profile, navigation) {
 
   async function loadOlderEntries() {
     const asked = direction.value;
-    const { items, hasNext } = await getEntries(account.id, asked, oldest);
-    if (asked !== direction.value) {
+    const last = oldest;
+    const { items, hasNext } = await getEntries(account.id, asked, last);
+    // The list may have started again meanwhile, and then these rows would leave a gap.
+    if (asked !== direction.value || last !== oldest) {
       return;
     }
     rows.append(...items.map(entryRow));
@@ -136,6 +138,9 @@ export async function showWallet(app, profile, navigation) {
   });
   direction.addEventListener('change', () => {
     shown = new Set();
+    // The rows on the page are still those of the old filter, so nothing can be added to them.
+    oldest = undefined;
+    older.hidden = true;
     load(refreshEntries);
   });
   onAction(view, 'security', navigation.goToSecurity);
