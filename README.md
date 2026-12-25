@@ -186,7 +186,7 @@ Besides the usual numbers of Spring Boot, such as response times, it shows:
 | --- | --- |
 | `wallet_ledger_transactions_total` | Transactions by `type`, such as `CASH_IN`. Only after the commit, and not again for a retry. |
 | `wallet_payments_refused_total` | Refused payments by `reason`, such as `InsufficientFunds` or `CodeNotAccepted` |
-| `wallet_ledger_mismatches` | Accounts whose balance did not match their entries last night. `NaN` until the first check. |
+| `wallet_ledger_mismatches` | Accounts whose balance did not match their entries last night. `NaN` until the first check, and after a check that failed. |
 
 ### Maven behind an antivirus
 
