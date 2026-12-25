@@ -15,6 +15,10 @@ interface CashOutCodeRepository extends JpaRepository<CashOutCode, UUID> {
 
 	Optional<CashOutCode> findByIdAndUserId(UUID id, UUID userId);
 
+	/** Finds the code that {@link #use} would accept. There is never more than one. */
+	Optional<CashOutCode> findFirstByUserIdAndUsedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(UUID userId,
+			Instant now);
+
 	/** Checks and changes the row in one statement, so only one of several requests gets 1 as the answer. */
 	@Modifying
 	@Query("update CashOutCode c set c.usedAt = :now where c.id = :id and c.usedAt is null and c.expiresAt > :now")

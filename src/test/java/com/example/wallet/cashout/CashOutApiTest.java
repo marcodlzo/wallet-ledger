@@ -6,10 +6,12 @@ import static com.example.wallet.WalletApi.body;
 import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,6 +21,7 @@ import java.util.stream.Stream;
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
 import com.example.wallet.user.UserService;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -304,6 +307,62 @@ class CashOutApiTest {
 			.hasStatus(HttpStatus.NOT_FOUND);
 	}
 
+	@Test
+	void theCustomerFindsTheirOpenCodeWithoutItsDigits() {
+		UUID account = this.wallet.openAccountWith("Payout Finder", "1000.00");
+		newCode("Payout Finder", account, "300.00");
+		MvcTestResult current = this.wallet.cashOutCodeAs("Payout Finder", account, "400.00");
+
+		MvcTestResult open = openCodeOf("Payout Finder");
+
+		assertThat(open).hasStatusOk();
+		assertThat(JsonPath.<Map<String, Object>>read(body(open), "$")).containsOnly(
+				entry("id", read(current, "$.id")), entry("amount", "400.00"),
+				entry("expiresAt", read(current, "$.expiresAt")));
+	}
+
+	@Test
+	void aCodeThatNoLongerWorksIsNotOpen() {
+		UUID account = this.wallet.openAccountWith("Payout Closer", "1000.00");
+		assertThat(openCodeOf("Payout Closer")).hasStatus(HttpStatus.NO_CONTENT);
+
+		String used = newCode("Payout Closer", account, "100.00");
+		assertThat(this.wallet.cashOut(newKey(), "Payout Closer", used)).hasStatus(HttpStatus.CREATED);
+		assertThat(openCodeOf("Payout Closer")).hasStatus(HttpStatus.NO_CONTENT);
+
+		newCode("Payout Closer", account, "100.00");
+		this.wallet.deleteWithToken(this.wallet.tokenOf("Payout Closer"), "/api/cash-out-codes");
+		assertThat(openCodeOf("Payout Closer")).hasStatus(HttpStatus.NO_CONTENT);
+
+		newCode("Payout Closer", account, "100.00");
+		assertThat(openCodeOf("Payout Closer")).hasStatusOk();
+		expire(account, "1 minute");
+		assertThat(openCodeOf("Payout Closer")).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void nobodySeesTheOpenCodeOfAnotherCustomer() {
+		UUID account = this.wallet.openAccountWith("Payout Hidden", "1000.00");
+		newCode("Payout Hidden", account, "100.00");
+
+		assertThat(openCodeOf("Payout Curious")).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(this.wallet.getAsAgent("/api/cash-out-codes")).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	/** The code still works after a logout, so the owner has to be able to find and cancel it. */
+	@Test
+	void theOwnerFindsTheCodeOfALoginThatLoggedOut() {
+		UUID account = this.wallet.openAccountWith("Payout Uneasy", "1000.00");
+		String owner = logInAgain("Payout Uneasy");
+		MvcTestResult code = this.wallet.cashOutCodeAs("Payout Uneasy", account, "100.00");
+		this.wallet.postWithToken(this.wallet.tokenOf("Payout Uneasy"), "/api/logout", "");
+
+		MvcTestResult open = this.wallet.getWithToken(owner, "/api/cash-out-codes");
+
+		assertThat(open).hasStatusOk();
+		assertThat(read(open, "$.id")).isEqualTo(read(code, "$.id"));
+	}
+
 	/** Plays the part of a request for a new code, step by step, while the agent pays out the old one. */
 	@Test
 	@Timeout(60)
@@ -511,6 +570,10 @@ class CashOutApiTest {
 			this.jdbc.sql("UPDATE cash_out_codes SET used_at = ? WHERE account_id = ?").params(now, accountId).update();
 		});
 		return id;
+	}
+
+	private MvcTestResult openCodeOf(String person) {
+		return this.wallet.getAs(person, "/api/cash-out-codes");
 	}
 
 	private String statusOf(MvcTestResult newCode) {

@@ -92,6 +92,13 @@ class CashOutService {
 		return this.codes.findByIdAndUserId(codeId, userId).map((code) -> code.statusAt(Instant.now()));
 	}
 
+	/** Also finds a code from another login of the user, because the owner may not know about it. */
+	Optional<OpenCode> findOpenCode(UUID userId) {
+		return this.codes
+			.findFirstByUserIdAndUsedAtIsNullAndExpiresAtAfterOrderByCreatedAtDesc(userId, Instant.now())
+			.map((code) -> new OpenCode(code.getId(), code.getAmount(), code.getExpiresAt()));
+	}
+
 	void cancelCode(UUID userId) {
 		this.transaction.executeWithoutResult((status) -> this.codes.expireAllOf(userId, Instant.now()));
 	}
@@ -154,6 +161,10 @@ class CashOutService {
 	}
 
 	record NewCode(UUID id, String code, Money amount, Instant expiresAt) {
+	}
+
+	/** Without the digits: only their hash is stored. */
+	record OpenCode(UUID id, Money amount, Instant expiresAt) {
 	}
 
 	/** @param customer masked name */
