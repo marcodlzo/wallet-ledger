@@ -11,6 +11,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
@@ -546,6 +547,47 @@ class WebAppTest {
 		button("Try again").click();
 
 		assertThat(this.page.getByText("Give ₱400.00 to Ca••• R.")).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
+	}
+
+	@Test
+	void tooManyAttemptsDoNotHideThatACashOutMayHaveGoneThrough() {
+		UUID account = this.wallet.openAccountWith("Cash Limited", "1000.00");
+		String code = WalletApi.read(this.wallet.cashOutCodeAs("Cash Limited", account, "400.00"), "$.code");
+		List<String> keys = new ArrayList<>();
+		this.page.route("**/api/cash-outs", (route) -> {
+			keys.add(route.request().headers().get("idempotency-key"));
+			if (keys.size() == 1) {
+				route.fetch();
+				route.abort();
+			}
+			else if (keys.size() == 2) {
+				route.fulfill(new Route.FulfillOptions().setStatus(429)
+					.setHeaders(Map.of("Retry-After", "900"))
+					.setContentType("application/problem+json")
+					.setBody("{\"title\":\"Too many attempts\"}"));
+			}
+			else {
+				route.resume();
+			}
+		});
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		enterCode("Cash Limited", code);
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+
+		button("Try again").click();
+
+		Locator alert = this.page.locator(".desk").getByRole(AriaRole.ALERT);
+		assertThat(alert).containsText("Try again in 15 minutes.");
+		assertThat(alert).containsText("may or may not have gone through");
+		assertThat(alert).not().containsText("Don’t pay out any cash");
+		assertThat(field("Code")).not().isEditable();
+		button("Cash in").click();
+		assertThat(field("Code")).isVisible();
+		button("Try again").click();
+		assertThat(this.page.getByText("Give ₱400.00 to Ca••• L.")).isVisible();
+		assertThat(keys).hasSize(3);
+		assertThat(Set.copyOf(keys)).hasSize(1);
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
 	}
 
