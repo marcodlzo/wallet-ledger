@@ -3,6 +3,8 @@ package com.example.wallet.user;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -11,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
+
+	private static final Log logger = LogFactory.getLog(UserService.class);
 
 	private final UserRepository users;
 
@@ -40,6 +44,7 @@ public class UserService {
 		return this.users.findById(userId).orElseThrow();
 	}
 
+	/** Never changes the password of an existing agent, who may have chosen a new one through the API. */
 	void ensureAgentExists(String mobileNumber, String password) {
 		Optional<User> existing = this.users.findByMobileNumber(mobileNumber);
 		if (existing.isEmpty()) {
@@ -47,6 +52,9 @@ public class UserService {
 		}
 		else if (existing.get().getRole() != Role.AGENT) {
 			throw new IllegalStateException("The configured agent mobile number belongs to a normal user");
+		}
+		else if (!this.passwordEncoder.matches(password, existing.get().getPasswordHash())) {
+			logger.warn("wallet.agent.password is not the current password of the agent. It was not changed.");
 		}
 	}
 

@@ -60,17 +60,17 @@ class UserController {
 		this.logins.changePassword(userId, sessionId, request.currentPassword(), request.newPassword());
 	}
 
-	record ChangePasswordRequest(@NotNull @Size(max = 64) String currentPassword,
-			@NotNull @Size(min = 12, max = 64) String newPassword) {
+	record ChangePasswordRequest(@NotNull @Size(max = User.MAX_PASSWORD_LENGTH) String currentPassword,
+			@NotNull @Size(min = User.MIN_PASSWORD_LENGTH, max = User.MAX_PASSWORD_LENGTH) String newPassword) {
 	}
 
 	record RegisterRequest(@NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,
 			@NotBlank @Size(max = 100) @Pattern(regexp = NO_CONTROL_CHARACTERS) String fullName,
-			@NotNull @Size(min = 12, max = 64) String password) {
+			@NotNull @Size(min = User.MIN_PASSWORD_LENGTH, max = User.MAX_PASSWORD_LENGTH) String password) {
 	}
 
 	record LoginRequest(@NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,
-			@NotNull @Size(max = 64) String password,
+			@NotNull @Size(max = User.MAX_PASSWORD_LENGTH) String password,
 			@Size(max = 5) List<@NotNull @Size(max = 100) String> deviceTokens) {
 
 		LoginRequest {
