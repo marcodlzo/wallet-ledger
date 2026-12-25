@@ -1,9 +1,10 @@
 import { NoReplyError } from './api.js';
-import { showNotice, whileBusy } from './dom.js';
+import { hold, release, showNotice, whileBusy } from './dom.js';
 
 /**
  * The last step before money moves. However many times the person presses the button, every
- * request has the same key, so the server acts on it once.
+ * request has the same key, so the server acts on it once. The view stays on the page until the
+ * result is known or the person closes it, because the key is lost with it.
  *
  * @param step.label what the confirm button says
  * @param step.check returns false if the request can't be sent yet, if that is possible
@@ -22,17 +23,30 @@ export function confirmOnce(view, { label, check, send, onDone, onBack, onClose,
 
   confirm.textContent = label;
   // Going back allows a new request with a new key. That is only safe if this one failed.
-  back.addEventListener('click', () => (resultUnknown ? onClose() : onBack()));
+  back.addEventListener('click', () => {
+    release(view);
+    if (resultUnknown) {
+      onClose();
+    } else {
+      onBack();
+    }
+  });
   confirm.addEventListener('click', () => whileBusy(confirm, async () => {
     showNotice(view, null);
     if (check && !check()) {
       return;
     }
     back.disabled = true;
+    hold(view);
     try {
-      onDone(await send(idempotencyKey));
+      const receipt = await send(idempotencyKey);
+      release(view);
+      onDone(receipt);
     } catch (error) {
       resultUnknown = error instanceof NoReplyError;
+      if (!resultUnknown) {
+        release(view);
+      }
       confirm.textContent = resultUnknown ? 'Try again' : label;
       back.textContent = resultUnknown ? 'Close' : backLabel;
       showNotice(view, resultUnknown

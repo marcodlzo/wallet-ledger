@@ -1,6 +1,6 @@
 import { NoReplyError, getProfile, isLoggedIn, logOut } from './api.js';
 import { showCounter } from './counter.js';
-import { onAction, render, show } from './dom.js';
+import { onAction, release, render, show } from './dom.js';
 import { onIdle } from './idle.js';
 import { showLogin } from './login.js';
 import { showSecurity } from './security.js';
@@ -16,7 +16,7 @@ const navigation = {
 
 async function start() {
   if (!isLoggedIn()) {
-    showLogin(app, start);
+    showLoginPage();
     return;
   }
   try {
@@ -39,18 +39,24 @@ function showOffline() {
   show(app, view);
 }
 
+/** Nothing of the person who was logged in stays on the page, whatever it was waiting for. */
+function showLoginPage(notice) {
+  release();
+  showLogin(app, start, notice);
+}
+
 function leave() {
   logOut();
-  showLogin(app, start);
+  showLoginPage();
 }
 
 onIdle(() => {
   if (isLoggedIn()) {
     logOut();
-    showLogin(app, start, 'You were logged out because nobody used the page for 5 minutes.');
+    showLoginPage('You were logged out because nobody used the page for 5 minutes.');
   }
 });
 
-window.addEventListener('login-expired', () => showLogin(app, start, 'Your login has expired. Log in again.'));
+window.addEventListener('login-expired', () => showLoginPage('Your login has expired. Log in again.'));
 
 start();

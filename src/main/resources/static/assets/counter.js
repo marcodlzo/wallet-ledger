@@ -1,5 +1,5 @@
 import { cashIn, getCounterEntries, getCounterTotals } from './api.js';
-import { onAction, render, show, showNotice } from './dom.js';
+import { canReplace, onAction, render, show, showNotice } from './dom.js';
 import { showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
 import { startPayOut } from './pay-out.js';
@@ -49,6 +49,9 @@ export function showCounter(app, profile, navigation) {
 
   const modes = { 'cash-in': serveNextCustomer, 'pay-out': () => startPayOut(desk, { onPosted: refresh }) };
   function switchTo(mode) {
+    if (!canReplace(desk)) {
+      return;
+    }
     for (const name of Object.keys(modes)) {
       view.querySelector(`[data-action="${name}"]`).setAttribute('aria-pressed', name === mode);
     }

@@ -14,8 +14,43 @@ export function onAction(view, name, handler) {
   view.querySelector(`[data-action="${name}"]`).addEventListener('click', handler);
 }
 
-/** Shows a view in place of the current one, and tells screen readers by moving the focus. */
+let held = null;
+
+/**
+ * Keeps a view on the page while it is not known what the server did. Without it, the person
+ * would not hear that a payment may have gone through, and could make it again.
+ */
+export function hold(view) {
+  held = view;
+}
+
+/** Lets the view go, or any view if none is given. */
+export function release(view = held) {
+  if (held === view) {
+    held = null;
+  }
+}
+
+/** Returns false if a view in the container has to stay, and then points the person to it. */
+export function canReplace(container) {
+  if (!held || !container.contains(held)) {
+    return true;
+  }
+  if (held.querySelector('.notice').hidden) {
+    showNotice(held, 'Wait for the answer of the server before you open something else.');
+  }
+  held.querySelector('[tabindex="-1"]').focus();
+  return false;
+}
+
+/**
+ * Shows a view in place of the current one, and tells screen readers by moving the focus.
+ * Does nothing if the current one has to stay.
+ */
 export function show(container, view) {
+  if (!canReplace(container)) {
+    return;
+  }
   container.replaceChildren(view);
   view.querySelector('[tabindex="-1"]').focus();
 }
