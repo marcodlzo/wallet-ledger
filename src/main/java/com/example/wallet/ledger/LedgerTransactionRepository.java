@@ -1,6 +1,7 @@
 package com.example.wallet.ledger;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,9 @@ interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, U
 			Instant createdAt);
 
 	Optional<LedgerTransaction> findByIdAndRequestedByAndType(UUID id, UUID requestedBy, TransactionType type);
+
+	Optional<LedgerTransaction> findByIdAndRequestedByAndTypeIn(UUID id, UUID requestedBy,
+			Collection<TransactionType> types);
 
 	/** Transfers by this user, and cash paid out to them by an agent, from start until just before end. */
 	@Query("""

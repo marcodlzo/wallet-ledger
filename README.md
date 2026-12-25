@@ -234,7 +234,7 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | GET | `/api/cash-out-codes/{id}` | Owner | Show whether the code was used |
 | DELETE | `/api/cash-out-codes` | User | Cancel your code |
 | POST | `/api/cash-outs` | Agent | Exchange the code of a customer for cash |
-| GET | `/api/counter/entries` | Agent | List your latest cash-ins and cash-outs |
+| GET | `/api/counter/entries` | Agent | List your newest cash-ins and cash-outs. Add `?before=<transactionId>` to continue after the last one you have. |
 | GET | `/api/counter/today` | Agent | Show how much cash you received and paid out today |
 | GET | `/api/transfer-limit` | User | Show how much you can still send or cash out today |
 

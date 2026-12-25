@@ -43,6 +43,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Uses the web page like a person would, in the Chrome that is installed on this computer.
@@ -60,6 +61,8 @@ class WebAppTest {
 
 	private static final String REQUESTS = "**/api/money-requests";
 
+	private static final String OLDER_AT_COUNTER = "**/api/counter/entries?before=*";
+
 	/** For what the page only finds out by asking the server every few seconds. */
 	private static final LocatorAssertions.IsVisibleOptions SOON = new LocatorAssertions.IsVisibleOptions()
 		.setTimeout(15_000);
@@ -74,6 +77,9 @@ class WebAppTest {
 	/** Prepares data quickly, so each test clicks only through the part it is about. */
 	@Autowired
 	WalletApi wallet;
+
+	@Autowired
+	JdbcClient jdbc;
 
 	private final List<String> scriptErrors = new ArrayList<>();
 
@@ -238,6 +244,80 @@ class WebAppTest {
 		button("Cash in ₱100.00").click();
 
 		assertThat(change).hasText("+%,.2f".formatted(before.add(new BigDecimal("100"))));
+	}
+
+	@Test
+	void theAgentLoadsOlderEntriesOnRequest() {
+		cashInAsNewAgent("Counter Reader", 53);
+		assertThat(entries()).hasCount(50);
+		assertThat(this.page.locator(".entry-amount").first()).hasText("+53.00");
+
+		button("Show older entries").press("Enter");
+
+		assertThat(entries()).hasCount(53);
+		assertThat(this.page.locator(".entry-amount").last()).hasText("+1.00");
+		assertThat(button("Show older entries")).isHidden();
+		assertThat(entries().nth(50)).isFocused();
+	}
+
+	@Test
+	void theAgentWhoTypesDuringASlowOlderPageKeepsTheirPlace() {
+		cashInAsNewAgent("Counter Typist", 53);
+		assertThat(entries()).hasCount(50);
+		Runnable answer = holdTheAnswerFrom(OLDER_AT_COUNTER, () -> button("Show older entries").click());
+
+		field("Amount").focus();
+		answer.run();
+
+		assertThat(entries()).hasCount(53);
+		assertThat(field("Amount")).isFocused();
+	}
+
+	@Test
+	void theListOfTheAgentStartsAgainAfterACashIn() {
+		cashInAsNewAgent("Counter Restarter", 53);
+		button("Show older entries").click();
+		assertThat(entries()).hasCount(53);
+
+		enterPayment("Counter Restarter's Customer", "99");
+		button("Cash in ₱99.00").click();
+
+		assertThat(this.page.locator(".entry-amount").first()).hasText("+99.00");
+		assertThat(entries()).hasCount(50);
+		button("Show older entries").click();
+		assertThat(entries()).hasCount(54);
+	}
+
+	@Test
+	void olderEntriesThatArriveAfterATakeBackAreIgnored() {
+		cashInAsNewAgent("Counter Regretter", 53);
+		assertThat(entries()).hasCount(50);
+		Runnable answer = holdTheAnswerFrom(OLDER_AT_COUNTER, () -> button("Show older entries").click());
+
+		entries().first().getByRole(AriaRole.BUTTON).click();
+		button("Take back ₱53.00").click();
+		assertThat(entries().first()).containsText("Cash in, taken back");
+		answer.run();
+
+		assertThat(entries()).hasCount(50);
+		button("Show older entries").click();
+		assertThat(entries()).hasCount(53);
+	}
+
+	@Test
+	void saysWhenOlderEntriesOfTheAgentCannotBeLoaded() {
+		cashInAsNewAgent("Counter Offline", 53);
+		assertThat(entries()).hasCount(50);
+		this.page.route(OLDER_AT_COUNTER, Route::abort);
+
+		button("Show older entries").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("Can’t load older entries. Try again.");
+		assertThat(entries()).hasCount(50);
+		this.page.unroute(OLDER_AT_COUNTER);
+		button("Show older entries").click();
+		assertThat(entries()).hasCount(53);
+		assertThat(this.page.getByRole(AriaRole.ALERT)).isHidden();
 	}
 
 	@Test
@@ -1592,6 +1672,18 @@ class WebAppTest {
 		field("Mobile number").fill(local(mobileNumber));
 		password().fill(password);
 		button("Log in").click();
+	}
+
+	/** Logs in as an agent of their own, whose list has only these cash-ins: 1 peso, then 2 pesos, and so on. */
+	private void cashInAsNewAgent(String agent, int count) {
+		UUID account = this.wallet.openAccount(agent + "'s Customer");
+		this.jdbc.sql("UPDATE users SET role = 'AGENT' WHERE id = ?").param(this.wallet.userId(agent)).update();
+		String token = WalletApi.read(this.wallet.login(this.wallet.mobileNumberOf(agent), WalletApi.PASSWORD),
+				"$.accessToken");
+		for (int peso = 1; peso <= count; peso++) {
+			this.wallet.cashInWithToken(token, WalletApi.newKey(), account, peso + ".00");
+		}
+		logInAs(agent);
 	}
 
 	private void useUpTheAttemptsOfStrangers(String person) {
