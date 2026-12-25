@@ -31,6 +31,7 @@ export async function showWallet(app, profile, navigation) {
   let oldest;
   let openCode = null;
   let timesAskedForCode = 0;
+  const endedCodes = new Set();
 
   const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, {
     onClose: () => leaveDesk(findButton(entry) ?? send),
@@ -113,7 +114,12 @@ export async function showWallet(app, profile, navigation) {
     if (asked !== timesAskedForCode) {
       return;
     }
-    openCode = answer;
+    // The question can be older than the end of the code.
+    showOpenCode(endedCodes.has(answer?.id) ? null : answer);
+  }
+
+  function showOpenCode(code) {
+    openCode = code;
     if (openCode) {
       openCodeLine.querySelector('p').textContent = `You have a cash-out code for ${
         showPesos(openCode.amount)}, until ${showTime(openCode.expiresAt)}.`;
@@ -122,6 +128,19 @@ export async function showWallet(app, profile, navigation) {
       send.focus();
     }
     openCodeLine.hidden = !openCode;
+  }
+
+  /** Leaves out the digits, because the slip promises that they are not shown again. */
+  function onCodeCreated({ id, amount, expiresAt }) {
+    timesAskedForCode += 1;
+    showOpenCode({ id, amount, expiresAt });
+  }
+
+  function onCodeEnded(id) {
+    endedCodes.add(id);
+    if (openCode?.id === id) {
+      showOpenCode(null);
+    }
   }
 
   async function load(work) {
@@ -200,8 +219,10 @@ export async function showWallet(app, profile, navigation) {
   onAction(view, 'logout', navigation.logOut);
   onAction(view, 'ask', () => startAsking(
     desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, { onSent: refresh, onClose: clearDesk }));
-  onAction(view, 'view-code', () => showCode(desk, openCode, clearDesk));
-  onAction(view, 'cash-out', () => startCashOut(desk, account.id, { checkAmount, onClose: clearDesk }));
+  onAction(view, 'view-code', () => showCode(desk, openCode, { onEnded: onCodeEnded, onClose: clearDesk }));
+  onAction(view, 'cash-out', () => startCashOut(desk, account.id, {
+    checkAmount, onCreated: onCodeCreated, onEnded: onCodeEnded, onClose: clearDesk,
+  }));
   onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
   onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, () => loadFromList(refreshAll)));
   onAction(view, 'older', () => whileBusy(older, () => loadFromList(loadOlderEntries)));

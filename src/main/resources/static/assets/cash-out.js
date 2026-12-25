@@ -10,8 +10,10 @@ const CHECK_EVERY_MS = 3000;
  * Lets a customer get a code that they can exchange for cash at a counter.
  *
  * @param checkAmount returns a message if the customer can't take out this amount
+ * @param onCreated called with the new code, which replaces the one before it
+ * @param onEnded see showCode
  */
-export function startCashOut(slot, accountId, { checkAmount, onClose }) {
+export function startCashOut(slot, accountId, { checkAmount, onCreated, onEnded, onClose }) {
   const view = render('cash-out-form');
   const cancel = view.querySelector('[data-action="close"]');
   cancel.addEventListener('click', onClose);
@@ -39,7 +41,9 @@ export function startCashOut(slot, accountId, { checkAmount, onClose }) {
       if (problem) {
         showFieldErrors(view, { amount: problem });
       } else {
-        showCode(slot, await createCode(amount), onClose);
+        const newCode = await createCode(amount);
+        onCreated(newCode);
+        showCode(slot, newCode, { onEnded, onClose });
       }
     },
     onRefused: (error) => showNotice(view, error.message),
@@ -51,14 +55,16 @@ export function startCashOut(slot, accountId, { checkAmount, onClose }) {
  * Lets a customer watch or cancel their code.
  *
  * @param openCode.code the digits, which only the answer to a request for a new code has
+ * @param onEnded called with the id once the code no longer works, even if the slip was closed before
  */
-export function showCode(slot, { id, code, amount, expiresAt }, onClose) {
+export function showCode(slot, { id, code, amount, expiresAt }, { onEnded, onClose }) {
   const view = render('cash-out-code', {
     code: code?.replace(/^(\d{3})/, '$1 ') ?? '',
     terms: `For ${showPesos(amount)}, until ${showTime(expiresAt)}.`,
     reminder: code
       ? 'After you press Done, you can’t see this code again.'
-      : 'The code can’t be shown again. If you don’t have it, cancel it and get a new one.',
+      : 'The code can’t be shown again. If you don’t have it, cancel it and get a new one. '
+        + 'If you did not ask for this code, change your password under Security.',
   });
   const digits = view.querySelector('.cash-code');
   digits.hidden = !code;
@@ -73,13 +79,17 @@ export function showCode(slot, { id, code, amount, expiresAt }, onClose) {
 
   const handlers = {
     USED() {
+      onEnded(id);
       // A cancellation that still waits for its answer must not keep this from the customer.
       release(view);
       showUsed(slot, amount, onClose);
       // After a long wait, the login page would replace this at once.
       restartIdleTime();
     },
-    EXPIRED: () => showEnded('This code no longer works. Get a new one if you still want cash.'),
+    EXPIRED() {
+      onEnded(id);
+      showEnded('This code no longer works. Get a new one if you still want cash.');
+    },
   };
 
   onAction(view, 'close', onClose);
@@ -88,6 +98,7 @@ export function showCode(slot, { id, code, amount, expiresAt }, onClose) {
     let status;
     try {
       await cancelCashOutCode();
+      onEnded(id);
       // The server says yes even if the agent used the code first, and then cash is due.
       status = await getCashOutCodeStatus(id).catch(() => null);
     } catch {
