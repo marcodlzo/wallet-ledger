@@ -18,6 +18,10 @@ public class User {
 
 	public static final String PH_MOBILE_NUMBER = "\\+639\\d{9}";
 
+	static final int MIN_PASSWORD_LENGTH = 12;
+
+	static final int MAX_PASSWORD_LENGTH = 64;
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
