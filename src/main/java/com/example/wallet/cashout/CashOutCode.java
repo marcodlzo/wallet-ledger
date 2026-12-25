@@ -66,6 +66,10 @@ class CashOutCode {
 		return new Money(this.amount);
 	}
 
+	Instant getCreatedAt() {
+		return this.createdAt;
+	}
+
 	Instant getExpiresAt() {
 		return this.expiresAt;
 	}

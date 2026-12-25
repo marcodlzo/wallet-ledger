@@ -6,6 +6,7 @@ import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -75,6 +76,39 @@ class CashOutApiTest {
 		assertThat(read(retry, "$.transactionId")).isEqualTo(read(first, "$.transactionId"));
 		assertThat(again).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("600.00");
+	}
+
+	/** Two codes can be for the same amount. The reply to the second must not be the receipt of the first. */
+	@Test
+	void oneKeyCannotPayOutTwoCodes() {
+		UUID account = this.wallet.openAccountWith("Payout Twice", "1000.00");
+		String key = newKey();
+		this.wallet.cashOut(key, "Payout Twice", newCode("Payout Twice", account, "100.00"));
+		String second = newCode("Payout Twice", account, "100.00");
+
+		MvcTestResult reused = this.wallet.cashOut(key, "Payout Twice", second);
+
+		assertThat(reused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(read(reused, "$.title")).isEqualTo("Idempotency key reused");
+		assertThat(this.wallet.cashOut(newKey(), "Payout Twice", second)).hasStatus(HttpStatus.CREATED);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("800.00");
+	}
+
+	@Test
+	void aCashOutStoredWithoutItsCodeCanBeRetriedButNotWithANewCode() {
+		UUID account = this.wallet.openAccountWith("Payout Upgrade", "1000.00");
+		String key = newKey();
+		String code = newCode("Payout Upgrade", account, "100.00");
+		UUID old = insertCashOutWithoutItsCode(key, "Payout Upgrade", account);
+
+		MvcTestResult retry = this.wallet.cashOut(key, "Payout Upgrade", code);
+		MvcTestResult reused = this.wallet.cashOut(key, "Payout Upgrade", newCode("Payout Upgrade", account, "100.00"));
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(read(retry, "$.transactionId")).isEqualTo(old.toString());
+		assertThat(reused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(read(reused, "$.title")).isEqualTo("Idempotency key reused");
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("900.00");
 	}
 
 	@Test
@@ -314,6 +348,33 @@ class CashOutApiTest {
 			.query(String.class)
 			.single();
 		assertThat(row).doesNotContain("\"" + code + "\"");
+	}
+
+	/** What the application stored for a cash-out of 100 pesos before the fingerprint contained the code. */
+	private UUID insertCashOutWithoutItsCode(String key, String customer, UUID accountId) {
+		UUID id = UUID.randomUUID();
+		String cashAccount = "00000000-0000-0000-0000-000000000001";
+		// From the clock of the application, which also says when a code was created.
+		OffsetDateTime now = OffsetDateTime.now();
+		this.transaction.executeWithoutResult((status) -> {
+			this.jdbc.sql("""
+					INSERT INTO ledger_transactions
+					    (id, type, amount, requested_by, idempotency_key, request_fingerprint, customer_id, created_at)
+					VALUES (?, 'CASH_OUT', 10000, ?, ?, ?, ?, ?)
+					""")
+				.params(id, this.wallet.agentId(), key, "CASH_OUT:" + accountId + ":" + cashAccount + ":10000",
+						this.wallet.userId(customer), now)
+				.update();
+			this.jdbc.sql("""
+					WITH changed AS (
+					    UPDATE accounts SET balance = balance + CASE WHEN type = 'SYSTEM' THEN 10000 ELSE -10000 END
+					    WHERE id IN (?::uuid, ?) RETURNING id, type, balance)
+					INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after)
+					SELECT ?, id, CASE WHEN type = 'SYSTEM' THEN 10000 ELSE -10000 END, balance FROM changed
+					""").params(cashAccount, accountId, id).update();
+			this.jdbc.sql("UPDATE cash_out_codes SET used_at = ? WHERE account_id = ?").params(now, accountId).update();
+		});
+		return id;
 	}
 
 	private String statusOf(MvcTestResult newCode) {

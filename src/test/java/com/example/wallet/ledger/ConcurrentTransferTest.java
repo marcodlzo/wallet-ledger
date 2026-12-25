@@ -5,6 +5,7 @@ import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -152,8 +153,9 @@ class ConcurrentTransferTest {
 
 		List<Object> outcomes = runTogether(50, (i) -> switch (i % 5) {
 			case 0 -> this.ledger.cashIn(agent, newKey(), ben, TEN_PESOS);
-			case 1 -> this.ledger.cashOut(agent, newKey(), this.wallet.userId("Ana"), ana, TEN_PESOS, () -> {
-			});
+			case 1 -> this.ledger.cashOut(agent, newKey(), this.wallet.userId("Ana"), ana, TEN_PESOS,
+					new Consent(UUID.randomUUID(), Instant.now()), () -> {
+					});
 			case 2 -> this.ledger.transfer(this.wallet.userId("Ana"), newKey(), ana, ben, TEN_PESOS, null);
 			case 3 -> this.ledger.transfer(this.wallet.userId("Ben"), newKey(), ben, ana, TEN_PESOS, null);
 			default -> this.ledger.reverseCashIn(agent, newKey(), wrong.get(i / 5));

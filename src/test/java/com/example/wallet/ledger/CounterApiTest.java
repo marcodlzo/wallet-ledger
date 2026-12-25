@@ -58,8 +58,9 @@ class CounterApiTest {
 		Receipt wrong = this.ledger.cashIn(agent, newKey(), account, pesos("500.00"));
 		this.ledger.cashIn(agent, newKey(), account, pesos("100.00"));
 		this.ledger.reverseCashIn(agent, newKey(), wrong.transactionId());
-		this.ledger.cashOut(agent, newKey(), ana, account, pesos("30.50"), () -> {
-		});
+		this.ledger.cashOut(agent, newKey(), ana, account, pesos("30.50"),
+				new Consent(UUID.randomUUID(), Instant.now()), () -> {
+				});
 		this.wallet.cashIn(newKey(), account, "7.00");
 
 		Instant now = Instant.now();
