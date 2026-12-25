@@ -1,6 +1,7 @@
 package com.example.wallet.cashout;
 
 import static com.example.wallet.DatabaseLocks.waitUntilSomeoneIsBlockedByThisTransaction;
+import static com.example.wallet.WalletApi.PASSWORD;
 import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -165,6 +166,99 @@ class CashOutApiTest {
 
 		assertThat(this.wallet.cashOut(newKey(), "Payout Regret", code)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
 		assertThat(this.wallet.cashOut(newKey(), "Payout Bystander", codeOfOther)).hasStatus(HttpStatus.CREATED);
+	}
+
+	/** Someone with a stolen login could otherwise still collect the cash after the owner locked them out. */
+	@Test
+	void changingThePasswordEndsTheCodesOfOtherLogins() {
+		UUID account = this.wallet.openAccountWith("Payout Robbed", "1000.00");
+		UUID other = this.wallet.openAccountWith("Payout Bystander", "1000.00");
+		String code = newCode("Payout Robbed", account, "100.00");
+		String codeOfOther = newCode("Payout Bystander", other, "100.00");
+
+		assertThat(changePassword(logInAgain("Payout Robbed"), PASSWORD)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Robbed", code)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(balanceInDatabase(account)).isEqualTo(100_000);
+		assertThat(this.wallet.cashOut(newKey(), "Payout Bystander", codeOfOther)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void aRefusedPasswordChangeKeepsTheCode() {
+		UUID account = this.wallet.openAccountWith("Payout Typo", "1000.00");
+		String code = newCode("Payout Typo", account, "100.00");
+
+		assertThat(changePassword(this.wallet.tokenOf("Payout Typo"), "not-the-password"))
+			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Typo", code)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void loggingOutADeviceEndsTheOpenCode() {
+		UUID account = this.wallet.openAccountWith("Payout Stolen", "1000.00");
+		UUID other = this.wallet.openAccountWith("Payout Bystander", "1000.00");
+		String code = newCode("Payout Stolen", account, "100.00");
+		String codeOfOther = newCode("Payout Bystander", other, "100.00");
+		String owner = logInAgain("Payout Stolen");
+
+		assertThat(this.wallet.deleteWithToken(owner, "/api/sessions/" + firstSessionOf(owner)))
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Stolen", code)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(balanceInDatabase(account)).isEqualTo(100_000);
+		assertThat(this.wallet.cashOut(newKey(), "Payout Bystander", codeOfOther)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void closingNoSessionOfYourOwnKeepsAllCodes() {
+		UUID account = this.wallet.openAccountWith("Payout Calm", "1000.00");
+		UUID other = this.wallet.openAccountWith("Payout Bystander", "1000.00");
+		String code = newCode("Payout Calm", account, "100.00");
+		String codeOfOther = newCode("Payout Bystander", other, "100.00");
+		String token = this.wallet.tokenOf("Payout Calm");
+		String sessionOfOther = firstSessionOf(this.wallet.tokenOf("Payout Bystander"));
+
+		this.wallet.deleteWithToken(token, "/api/sessions/" + UUID.randomUUID());
+		this.wallet.deleteWithToken(token, "/api/sessions/" + sessionOfOther);
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Calm", code)).hasStatus(HttpStatus.CREATED);
+		assertThat(this.wallet.cashOut(newKey(), "Payout Bystander", codeOfOther)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void anOrdinaryLogoutKeepsTheCode() {
+		UUID account = this.wallet.openAccountWith("Payout Leaving", "1000.00");
+		String code = newCode("Payout Leaving", account, "100.00");
+
+		assertThat(this.wallet.postWithToken(this.wallet.tokenOf("Payout Leaving"), "/api/logout", ""))
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(this.wallet.cashOut(newKey(), "Payout Leaving", code)).hasStatus(HttpStatus.CREATED);
+	}
+
+	/** Plays the part of a cash-out, step by step, while the customer logs out the device that made the code. */
+	@Test
+	@Timeout(60)
+	void loggingOutADeviceDuringTheCashOutDoesNotDeadlock() throws Exception {
+		UUID account = this.wallet.openAccountWith("Payout Rushed", "1000.00");
+		UUID customer = this.wallet.userId("Payout Rushed");
+		MvcTestResult code = this.wallet.cashOutCodeAs("Payout Rushed", account, "100.00");
+		String owner = logInAgain("Payout Rushed");
+		String session = firstSessionOf(owner);
+
+		CompletableFuture<MvcTestResult> close = this.transaction.execute((status) -> {
+			this.users.lock(customer);
+			CompletableFuture<MvcTestResult> started = CompletableFuture
+				.supplyAsync(() -> this.wallet.deleteWithToken(owner, "/api/sessions/" + session));
+			waitUntilSomeoneIsBlockedByThisTransaction(this.jdbc);
+			assertThat(this.codes.use(UUID.fromString(read(code, "$.id")), Instant.now())).isEqualTo(1);
+			return started;
+		});
+
+		assertThat(close.get()).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(read(this.wallet.getWithToken(owner, "/api/cash-out-codes/" + read(code, "$.id")), "$.status"))
+			.isEqualTo("USED");
 	}
 
 	@Test
@@ -379,6 +473,25 @@ class CashOutApiTest {
 
 	private String statusOf(MvcTestResult newCode) {
 		return read(this.wallet.getAs("Payout Watcher", "/api/cash-out-codes/" + read(newCode, "$.id")), "$.status");
+	}
+
+	/** A second login of the same person, whose first one made the codes. */
+	private String logInAgain(String person) {
+		return read(this.wallet.login(this.wallet.mobileNumberOf(person), PASSWORD), "$.accessToken");
+	}
+
+	private String firstSessionOf(String token) {
+		return read(this.wallet.getWithToken(token, "/api/sessions"), "$[-1].id");
+	}
+
+	private MvcTestResult changePassword(String token, String currentPassword) {
+		return this.wallet.postWithToken(token, "/api/me/password",
+				"{\"currentPassword\":\"%s\",\"newPassword\":\"a-brand-new-password\"}".formatted(currentPassword));
+	}
+
+	/** For a customer whose first login no longer works. */
+	private long balanceInDatabase(UUID accountId) {
+		return this.jdbc.sql("SELECT balance FROM accounts WHERE id = ?").param(accountId).query(Long.class).single();
 	}
 
 	private void expire(UUID accountId, String ago) {

@@ -16,11 +16,13 @@ import com.example.wallet.ledger.Receipt;
 import com.example.wallet.money.Money;
 import com.example.wallet.ratelimit.RateLimiter;
 import com.example.wallet.security.Sha256;
+import com.example.wallet.user.LoginsRevoked;
 import com.example.wallet.user.User;
 import com.example.wallet.user.UserService;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -92,6 +94,15 @@ class CashOutService {
 
 	void cancelCode(UUID userId) {
 		this.transaction.executeWithoutResult((status) -> this.codes.expireAllOf(userId, Instant.now()));
+	}
+
+	/**
+	 * A code from a stolen login would otherwise still pay out cash. This runs in the transaction
+	 * that ends the logins, so either both happen or neither does.
+	 */
+	@EventListener
+	void cancelCodeOf(LoginsRevoked revoked) {
+		cancelCode(revoked.userId());
 	}
 
 	/** Only 5 attempts for each customer, so a code of 6 digits can't be found by guessing. */

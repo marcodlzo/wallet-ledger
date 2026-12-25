@@ -10,6 +10,7 @@ import com.example.wallet.ratelimit.RateLimiter;
 import com.example.wallet.security.JwtProperties;
 import com.example.wallet.user.AccessTokens.AccessToken;
 import com.example.wallet.user.KnownDeviceService.Device;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,13 +44,16 @@ class LoginService {
 
 	private final TransactionTemplate transaction;
 
+	private final ApplicationEventPublisher events;
+
 	private final Duration sessionLifetime;
 
 	private final String hashForUnknownUsers;
 
 	LoginService(UserRepository users, SessionRepository sessions, KnownDeviceService devices,
 			LoginActivityService activity, PasswordEncoder passwordEncoder, AccessTokens tokens,
-			RateLimiter limiter, TransactionTemplate transaction, JwtProperties properties) {
+			RateLimiter limiter, TransactionTemplate transaction, ApplicationEventPublisher events,
+			JwtProperties properties) {
 		this.users = users;
 		this.sessions = sessions;
 		this.devices = devices;
@@ -58,6 +62,7 @@ class LoginService {
 		this.tokens = tokens;
 		this.limiter = limiter;
 		this.transaction = transaction;
+		this.events = events;
 		this.sessionLifetime = properties.lifetime();
 		this.hashForUnknownUsers = passwordEncoder.encode(UUID.randomUUID().toString());
 	}
@@ -114,6 +119,7 @@ class LoginService {
 			this.users.save(user);
 			this.devices.forgetOthers(userId, sessionId);
 			this.sessions.deleteOthers(userId, sessionId);
+			this.events.publishEvent(new LoginsRevoked(userId));
 		});
 	}
 

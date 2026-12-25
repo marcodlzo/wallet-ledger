@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,9 +21,16 @@ class SessionService {
 
 	private final KnownDeviceService devices;
 
-	SessionService(SessionRepository sessions, KnownDeviceService devices) {
+	private final UserRepository users;
+
+	private final ApplicationEventPublisher events;
+
+	SessionService(SessionRepository sessions, KnownDeviceService devices, UserRepository users,
+			ApplicationEventPublisher events) {
 		this.sessions = sessions;
 		this.devices = devices;
+		this.users = users;
+		this.events = events;
 	}
 
 	@Transactional(readOnly = true)
@@ -50,8 +58,12 @@ class SessionService {
 	 */
 	@Transactional
 	public void close(UUID userId, UUID sessionId, UUID currentSessionId) {
+		// Before the rows of the user, like a password change and a cash-out. Another order could deadlock.
+		this.users.lock(userId);
 		this.devices.forgetDeviceOf(userId, sessionId, currentSessionId);
-		this.sessions.deleteOwnedBy(userId, sessionId);
+		if (this.sessions.deleteOwnedBy(userId, sessionId) == 1) {
+			this.events.publishEvent(new LoginsRevoked(userId));
+		}
 	}
 
 }
