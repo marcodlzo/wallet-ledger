@@ -2,6 +2,7 @@ import { askForMoney } from './api.js';
 import { confirmOnce } from './confirm.js';
 import { onAction, render, show, showFieldErrors } from './dom.js';
 import { AMOUNT_ERROR, MOBILE_NUMBER_ERROR, parseAmount, parseMobileNumber, showPesos } from './format.js';
+import { offerRecentRecipients } from './recent.js';
 
 /**
  * Lets a customer ask another person for money.
@@ -15,6 +16,7 @@ export function startAsking(slot, asker, { onSent, onClose }) {
   const view = render('ask-form');
   const inputs = [...view.querySelectorAll('input')];
   const [numberInput, amountInput, noteInput] = inputs;
+  offerRecentRecipients(view);
 
   // While the result is unknown, a change would turn "try again" into a different request.
   function lock(locked) {

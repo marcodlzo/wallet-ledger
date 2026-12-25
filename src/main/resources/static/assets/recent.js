@@ -15,6 +15,10 @@ export async function offerRecentRecipients(form) {
     const number = showMobileNumber(mobileNumber);
     const button = render('recent-recipient', { name, mobileNumber: number });
     button.addEventListener('click', () => {
+      // The form waits to send the same request again, so nothing in it may change.
+      if (numberInput.readOnly) {
+        return;
+      }
       numberInput.value = number;
       amountInput.focus();
     });
