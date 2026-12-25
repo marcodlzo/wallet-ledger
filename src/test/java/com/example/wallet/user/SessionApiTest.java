@@ -6,6 +6,7 @@ import static com.example.wallet.WalletApi.newMobileNumber;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
@@ -111,6 +112,20 @@ class SessionApiTest {
 		assertThat(changePassword(token, "not-the-password", "a-brand-new-password"))
 			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
 		assertThat(changePassword(token, PASSWORD, "short")).hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(this.wallet.login(this.mobileNumber, PASSWORD)).hasStatusOk();
+	}
+
+	@Test
+	void theNewPasswordMustNotBeEasyToGuess() {
+		String token = logIn();
+
+		for (String weak : List.of("PasswordPassword", "0" + this.mobileNumber.substring(3) + "!")) {
+			MvcTestResult refused = changePassword(token, PASSWORD, weak);
+			assertThat(refused).hasStatus(HttpStatus.BAD_REQUEST);
+			assertThat(read(refused, "$.title")).isEqualTo("Weak password");
+			assertThat(read(refused, "$.detail")).doesNotContain(weak);
+		}
 
 		assertThat(this.wallet.login(this.mobileNumber, PASSWORD)).hasStatusOk();
 	}

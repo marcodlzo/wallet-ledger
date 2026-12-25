@@ -27,6 +27,7 @@ public class UserService {
 
 	/** Public registration always creates a plain user, whatever the request contains. */
 	public User register(String mobileNumber, String fullName, String password) {
+		WeakPasswords.refuse(password, mobileNumber);
 		return create(mobileNumber, fullName, password, Role.USER);
 	}
 
@@ -51,7 +52,7 @@ public class UserService {
 	void ensureAgentExists(String mobileNumber, String password) {
 		Optional<User> existing = this.users.findByMobileNumber(mobileNumber);
 		if (existing.isEmpty()) {
-			checkAgentPassword(password);
+			checkAgentPassword(password, mobileNumber);
 			create(mobileNumber, "Cash-in agent", password, Role.AGENT);
 		}
 		else if (existing.get().getRole() != Role.AGENT) {
@@ -63,12 +64,18 @@ public class UserService {
 		}
 	}
 
-	/** The same rule as for a registration. The message leaves out the password, because logs are not secret. */
-	private static void checkAgentPassword(String password) {
+	/** The same rules as for a registration. The message leaves out the password, because logs are not secret. */
+	private static void checkAgentPassword(String password, String mobileNumber) {
 		int length = (password != null) ? password.length() : 0;
 		if (length < User.MIN_PASSWORD_LENGTH || length > User.MAX_PASSWORD_LENGTH) {
 			throw new IllegalStateException("wallet.agent.password must have %d to %d characters"
 				.formatted(User.MIN_PASSWORD_LENGTH, User.MAX_PASSWORD_LENGTH));
+		}
+		try {
+			WeakPasswords.refuse(password, mobileNumber);
+		}
+		catch (WeakPasswordException ex) {
+			throw new IllegalStateException("wallet.agent.password was refused. " + ex.getMessage(), ex);
 		}
 	}
 

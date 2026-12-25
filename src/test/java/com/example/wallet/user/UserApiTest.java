@@ -17,6 +17,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @IntegrationTest
@@ -27,6 +28,9 @@ class UserApiTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	PasswordEncoder passwordEncoder;
 
 	@Test
 	void aRegisteredUserCanLogInAndCallTheApi() {
@@ -74,6 +78,47 @@ class UserApiTest {
 	@Test
 	void rejectsAShortPassword() {
 		assertThat(this.wallet.register(newMobileNumber(), "Dina Santos", "short")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "123456789012", "passwordpassword", "PassWord1234", "1q2w3e4r5t6y" })
+	void rejectsAVeryCommonPassword(String password) {
+		MvcTestResult refused = this.wallet.register(newMobileNumber(), "Dina Santos", password);
+
+		assertThat(refused).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(read(refused, "$.title")).isEqualTo("Weak password");
+		assertThat(read(refused, "$.detail")).contains("Choose").doesNotContain(password);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "+639%s%s%s", "009%s%s%s", "my wallet 09%s%s%s!", "09%s-%s-%s", "09%s %s %s" })
+	void rejectsAPasswordWithTheOwnMobileNumber(String format) {
+		String mobileNumber = newMobileNumber();
+		String password = format.formatted(mobileNumber.substring(4, 6), mobileNumber.substring(6, 9),
+				mobileNumber.substring(9));
+
+		MvcTestResult refused = this.wallet.register(mobileNumber, "Dina Santos", password);
+
+		assertThat(refused).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(read(refused, "$.detail")).contains("mobile number").doesNotContain(password);
+	}
+
+	@Test
+	void acceptsAPasswordWithOtherDigits() {
+		assertThat(this.wallet.register(newMobileNumber(), "Dina Santos", "wallet-of-2026-12-25"))
+			.hasStatus(HttpStatus.CREATED);
+	}
+
+	/** They may have chosen it before it was refused. */
+	@Test
+	void anExistingUserWithACommonPasswordCanStillLogIn() {
+		String mobileNumber = newMobileNumber();
+		this.wallet.register(mobileNumber, "Dina Santos", PASSWORD);
+		this.jdbc.sql("UPDATE users SET password_hash = ? WHERE mobile_number = ?")
+			.params(this.passwordEncoder.encode("passwordpassword"), mobileNumber)
+			.update();
+
+		assertThat(this.wallet.login(mobileNumber, "passwordpassword")).hasStatusOk();
 	}
 
 	@Test

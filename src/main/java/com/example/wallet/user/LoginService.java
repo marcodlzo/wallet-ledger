@@ -105,9 +105,11 @@ class LoginService {
 
 	/** Also logs out and forgets every other device, in case the old password was stolen. */
 	void changePassword(UUID userId, UUID sessionId, String currentPassword, String newPassword) {
+		User user = this.users.findById(userId).orElseThrow();
+		// Before the attempt is counted, because this says nothing about the current password.
+		WeakPasswords.refuse(newPassword, user.getMobileNumber());
 		String attemptKey = "password:" + userId;
 		this.limiter.attempt(attemptKey, PASSWORD_ATTEMPTS, PASSWORD_WINDOW);
-		User user = this.users.findById(userId).orElseThrow();
 		if (!this.passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
 			throw new WrongPasswordException();
 		}

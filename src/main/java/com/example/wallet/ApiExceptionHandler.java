@@ -17,6 +17,7 @@ import com.example.wallet.moneyrequest.SelfRequestException;
 import com.example.wallet.ratelimit.RateLimitedException;
 import com.example.wallet.user.InvalidLoginException;
 import com.example.wallet.user.MobileNumberTakenException;
+import com.example.wallet.user.WeakPasswordException;
 import com.example.wallet.user.WrongPasswordException;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.MDC;
@@ -112,6 +113,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(InvalidLoginException ex) {
 		return problem(HttpStatus.UNAUTHORIZED, "Login failed", ex);
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(WeakPasswordException ex) {
+		return problem(HttpStatus.BAD_REQUEST, "Weak password", ex);
 	}
 
 	@ExceptionHandler
