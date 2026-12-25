@@ -40,7 +40,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Seeing or answering a request between other people | Only the person who was asked can pay or decline, and only the person who asked can cancel. | `MoneyRequestApiTest` |
 | A cash-out that the customer did not agree to | The agent needs a code from the customer. It works once, for 10 minutes. Each customer has 5 attempts in 15 minutes, counted from the first one, and a new code gives no new attempts. | `CashOutApiTest`, `WebAppTest` |
 | An agent who says that a code did not work, and keeps the cash | The customer's page shows when the code was used, and how much cash is due. | `CashOutApiTest`, `WebAppTest` |
-| An agent whose cash does not match the records | The counter shows what the agent received and paid out today, to count the drawer against. | `CounterApiTest`, `WebAppTest` |
+| An agent whose cash does not match the records | The counter shows what the agent received and paid out today, or on one of the 6 days before, to count the drawer against. | `CounterApiTest`, `WebAppTest` |
 | A balance changed by hand | Every night, all balances are compared with their entries. A mismatch is logged and counted. | `LedgerCheckTest` |
 | Money appearing or disappearing | The entries of each transaction must sum to zero. PostgreSQL checks this at commit. | `LedgerIntegrityTest` |
 | Edited history | Database triggers reject updates and deletes on the ledger tables. | `LedgerIntegrityTest` |
@@ -236,6 +236,7 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | POST | `/api/cash-outs` | Agent | Exchange the code of a customer for cash |
 | GET | `/api/counter/entries` | Agent | List your newest cash-ins and cash-outs. Add `?before=<transactionId>` to continue after the last one you have. |
 | GET | `/api/counter/today` | Agent | Show how much cash you received and paid out today |
+| GET | `/api/counter/days/{date}` | Agent | Show the same for another day, such as `2026-12-24` |
 | GET | `/api/transfer-limit` | User | Show how much you can still send or cash out today |
 
 Send the token as `Authorization: Bearer <token>`. Cash-ins, cash-outs, reversals, transfers and requests for money also require an `Idempotency-Key` header. Use a new key for each payment or request, and the same key when you retry it.

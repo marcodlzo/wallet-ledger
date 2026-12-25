@@ -1,6 +1,5 @@
 package com.example.wallet.ledger;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -18,9 +17,12 @@ class CashDrawer {
 		this.transactions = transactions;
 	}
 
-	/** Totals of the day in the Philippines that contains this moment. */
-	Totals totalsOn(UUID agentId, Instant moment) {
-		LocalDate day = ManilaTime.of(moment).toLocalDate();
+	/** Totals of this day in the Philippines. */
+	Totals totalsOn(UUID agentId, LocalDate day) {
+		// PostgreSQL can't store every day that Java can, and nothing happened on those.
+		if (day.getYear() < 0 || day.getYear() > 9999) {
+			return new Totals(new Money(0), new Money(0), new Money(0));
+		}
 		Money received = new Money(0);
 		Money paidOut = new Money(0);
 		for (TypeTotal total : this.transactions.sumAtCounter(agentId, ManilaTime.startOf(day),

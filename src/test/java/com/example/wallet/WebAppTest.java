@@ -61,6 +61,8 @@ class WebAppTest {
 
 	private static final String REQUESTS = "**/api/money-requests";
 
+	private static final String TAKEN_BACK_LATER = "Cash-ins taken back later count on the day they were taken back.";
+
 	private static final String OLDER_AT_COUNTER = "**/api/counter/entries?before=*";
 
 	/** For what the page only finds out by asking the server every few seconds. */
@@ -244,6 +246,109 @@ class WebAppTest {
 		button("Cash in ₱100.00").click();
 
 		assertThat(change).hasText("+%,.2f".formatted(before.add(new BigDecimal("100"))));
+	}
+
+	@Test
+	void theAgentLooksAtTheCashDrawerOfAnEarlierDay() {
+		cashInAsNewAgent("Drawer Historian", 1);
+		assertThat(drawer()).hasText(new String[] { "1.00", "0.00", "+1.00" });
+		assertThat(this.page.getByText(TAKEN_BACK_LATER)).isHidden();
+
+		this.page.getByLabel("Day").selectOption("Yesterday");
+
+		assertThat(drawer()).hasText(new String[] { "0.00", "0.00", "+0.00" });
+		assertThat(this.page.getByText(TAKEN_BACK_LATER)).isVisible();
+		this.page.getByLabel("Day").selectOption("Today");
+		assertThat(drawer()).hasText(new String[] { "1.00", "0.00", "+1.00" });
+		assertThat(this.page.getByText(TAKEN_BACK_LATER)).isHidden();
+	}
+
+	/** At 23:58 and 00:01 in Manila it is the same day in UTC. */
+	@Test
+	void theDaysOfTheCashDrawerFollowManilaOnAPageLeftOpen() {
+		List<String> days = new ArrayList<>();
+		this.page.onRequest((request) -> {
+			if (Pattern.matches(".*/counter/(today|days/.*)", request.url())) {
+				days.add(request.url().replaceFirst(".*/counter/", ""));
+			}
+		});
+		this.page.clock().setFixedTime("2026-12-24T15:58:00Z");
+		this.page.reload();
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		assertThat(this.page.getByLabel("Day").locator("option")).hasText(new String[] { "Today", "Yesterday",
+				"2 days ago", "3 days ago", "4 days ago", "5 days ago", "6 days ago" });
+		this.page.getByLabel("Day").selectOption("Yesterday");
+		assertThat(this.page.getByText("23 Dec 2026. " + TAKEN_BACK_LATER)).isVisible();
+
+		this.page.clock().setFixedTime("2026-12-24T16:01:00Z");
+		this.page.getByLabel("Day").selectOption("Today");
+		this.page.getByLabel("Day").selectOption("Yesterday");
+		assertThat(this.page.getByText("24 Dec 2026. " + TAKEN_BACK_LATER)).isVisible();
+		this.page.getByLabel("Day").selectOption("6 days ago");
+		assertThat(this.page.getByText("19 Dec 2026. " + TAKEN_BACK_LATER)).isVisible();
+
+		assertThat(days).containsExactly("today", "days/2026-12-23", "today", "days/2026-12-24", "days/2026-12-19");
+	}
+
+	@Test
+	void theCashDrawerReturnsToTodayAfterACashIn() {
+		cashInAsNewAgent("Drawer Returner", 1);
+		this.page.getByLabel("Day").selectOption("Yesterday");
+		assertThat(drawer().first()).hasText("0.00");
+
+		enterPayment("Drawer Returner's Customer", "99");
+		button("Cash in ₱99.00").click();
+
+		assertThat(drawer().first()).hasText("100.00");
+		assertThat(this.page.getByLabel("Day")).hasValue("0");
+		assertThat(this.page.getByText(TAKEN_BACK_LATER)).isHidden();
+	}
+
+	@Test
+	void theCashDrawerReturnsToTodayAfterATakeBack() {
+		cashInAsNewAgent("Drawer Undoer", 1);
+		this.page.getByLabel("Day").selectOption("Yesterday");
+		assertThat(drawer().first()).hasText("0.00");
+
+		entries().first().getByRole(AriaRole.BUTTON).click();
+		button("Take back ₱1.00").click();
+
+		assertThat(drawer()).hasText(new String[] { "1.00", "1.00", "+0.00" });
+		assertThat(this.page.getByLabel("Day")).hasValue("0");
+	}
+
+	@Test
+	void aSlowCashDrawerOfAnotherDayIsIgnored() {
+		cashInAsNewAgent("Drawer Hurry", 1);
+		assertThat(drawer().first()).hasText("1.00");
+		Runnable answer = holdTheAnswerFrom("**/api/counter/days/*",
+				() -> this.page.getByLabel("Day").selectOption("Yesterday"));
+		// Until the answer is there, the figures of today must not look like those of yesterday.
+		assertThat(drawer().first()).hasText("");
+
+		this.page.getByLabel("Day").selectOption("Today");
+		assertThat(drawer().first()).hasText("1.00");
+		answer.run();
+
+		assertThat(drawer().first()).hasText("1.00");
+	}
+
+	@Test
+	void saysWhenTheCashDrawerCannotBeLoaded() {
+		cashInAsNewAgent("Drawer Offline", 1);
+		assertThat(drawer().first()).hasText("1.00");
+		this.page.route("**/api/counter/{today,days/*}", Route::abort);
+
+		button("Refresh the cash drawer").click();
+
+		Locator alert = this.page.getByRole(AriaRole.ALERT);
+		assertThat(alert).hasText("Can’t load the cash drawer of this day. Try again.");
+		assertThat(drawer()).hasText(new String[] { "", "", "" });
+		assertThat(entries()).hasCount(1);
+		this.page.unroute("**/api/counter/{today,days/*}");
+		button("Refresh the cash drawer").click();
+		assertThat(drawer().first()).hasText("1.00");
+		assertThat(alert).isHidden();
 	}
 
 	@Test
@@ -1654,13 +1759,17 @@ class WebAppTest {
 
 	@Test
 	void theCashDrawerFitsASmallPhone() {
-		this.page.route("**/api/counter/today", (route) -> route.fulfill(new Route.FulfillOptions()
+		this.page.route("**/api/counter/{today,days/*}", (route) -> route.fulfill(new Route.FulfillOptions()
 			.setContentType("application/json")
 			.setBody("{\"received\":\"1234567.89\",\"paidOut\":\"1000000.00\",\"change\":\"234567.89\"}")));
 		this.page.setViewportSize(320, 640);
 		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
-		assertThat(this.page.locator(".drawer dd").first()).hasText("1,234,567.89");
+		assertThat(drawer().first()).hasText("1,234,567.89");
+		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
 
+		this.page.getByLabel("Day").selectOption("6 days ago");
+		assertThat(this.page.getByText(TAKEN_BACK_LATER)).isVisible();
+		assertThat(drawer().first()).hasText("1,234,567.89");
 		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
 	}
 
@@ -1819,6 +1928,11 @@ class WebAppTest {
 
 	private Locator balance() {
 		return this.page.locator(".balance-amount");
+	}
+
+	/** Received, paid out and change. */
+	private Locator drawer() {
+		return this.page.locator(".drawer dd");
 	}
 
 	private Locator entries() {

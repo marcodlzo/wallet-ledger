@@ -1,6 +1,7 @@
 package com.example.wallet.ledger;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -12,7 +13,10 @@ import com.example.wallet.security.CurrentUserId;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -62,7 +66,13 @@ class CounterController {
 
 	@GetMapping("/today")
 	Totals today(@CurrentUserId UUID agentId) {
-		return this.drawer.totalsOn(agentId, Instant.now());
+		return this.drawer.totalsOn(agentId, ManilaTime.of(Instant.now()).toLocalDate());
+	}
+
+	/** For an agent who counts the drawer later. A day without entries has zeros, also in the future. */
+	@GetMapping("/days/{date}")
+	Totals day(@CurrentUserId UUID agentId, @PathVariable @DateTimeFormat(iso = ISO.DATE) LocalDate date) {
+		return this.drawer.totalsOn(agentId, date);
 	}
 
 	record CounterPage(List<CounterEntryResponse> items, boolean hasNext) {

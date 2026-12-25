@@ -172,28 +172,47 @@
         <div class="desk"></div>
       </section>
       <section class="page page-entries">
-        <h2>Cash drawer today</h2>
-        <dl class="drawer">
-          <div><dt>Received</dt><dd data-total="received"></dd></div>
-          <div><dt>Paid out</dt><dd data-total="paidOut"></dd></div>
-          <div><dt>Change</dt><dd data-total="change"></dd></div>
-        </dl>
-        <h2 class="section-title" tabindex="-1" data-heading="entries">Latest entries</h2>
-        <p class="notice" role="alert" hidden></p>
-        <table role="table">
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader" scope="col">Date</th>
-              <th role="columnheader" scope="col">Customer</th>
-              <th role="columnheader" scope="col" class="number">Amount</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup"></tbody>
-        </table>
-        <p class="empty" hidden><strong>No entries yet.</strong> Your cash-ins and cash-outs will be here.</p>
-        <div class="older">
+        <div class="drawer-part">
+          <h2>Cash drawer</h2>
+          <div class="filter">
+            <label for="daysAgo">Day</label>
+            <select id="daysAgo">
+              <option value="0">Today</option>
+              <option value="1">Yesterday</option>
+              <option value="2">2 days ago</option>
+              <option value="3">3 days ago</option>
+              <option value="4">4 days ago</option>
+              <option value="5">5 days ago</option>
+              <option value="6">6 days ago</option>
+            </select>
+            <button type="button" class="link" data-action="refresh-drawer" aria-label="Refresh the cash drawer">Refresh</button>
+          </div>
           <p class="notice" role="alert" hidden></p>
-          <button type="button" class="secondary" data-action="older" hidden>Show older entries</button>
+          <dl class="drawer">
+            <div><dt>Received</dt><dd data-total="received"></dd></div>
+            <div><dt>Paid out</dt><dd data-total="paidOut"></dd></div>
+            <div><dt>Change</dt><dd data-total="change"></dd></div>
+          </dl>
+          <p class="aside" data-text="explanation" hidden></p>
+        </div>
+        <div class="entries-part">
+          <h2 class="section-title" tabindex="-1" data-heading="entries">Latest entries</h2>
+          <p class="notice" role="alert" hidden></p>
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">Date</th>
+                <th role="columnheader" scope="col">Customer</th>
+                <th role="columnheader" scope="col" class="number">Amount</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup"></tbody>
+          </table>
+          <p class="empty" hidden><strong>No entries yet.</strong> Your cash-ins and cash-outs will be here.</p>
+          <div class="older">
+            <p class="notice" role="alert" hidden></p>
+            <button type="button" class="secondary" data-action="older" hidden>Show older entries</button>
+          </div>
         </div>
       </section>
     </div>
