@@ -22,6 +22,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -117,6 +118,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			.body(problem(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts", ex));
 	}
 
+	/**
+	 * The firewall of Spring Security checks headers and parameters only when something reads
+	 * them, so this can also happen in a controller. Its own message would repeat the value.
+	 */
+	@ExceptionHandler
+	ProblemDetail handle(RequestRejectedException ex) {
+		return malformed("A header or parameter contains characters that are not allowed");
+	}
+
 	/** Says nothing about the cause, because it could contain private details. The id leads to it in the log. */
 	@ExceptionHandler
 	ProblemDetail handle(Exception ex) {
@@ -125,6 +135,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 				"The server could not finish this request. Mention %s when you report it"
 					.formatted(MDC.get(RequestIdFilter.MDC_KEY)));
 		problem.setTitle("Unexpected error");
+		return problem;
+	}
+
+	private static ProblemDetail malformed(String detail) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+		problem.setTitle("Malformed request");
 		return problem;
 	}
 
