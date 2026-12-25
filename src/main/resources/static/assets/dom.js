@@ -31,6 +31,13 @@ export function release(view = held) {
   }
 }
 
+// Reloading or closing the page would lose the view as well, so the browser asks first.
+window.addEventListener('beforeunload', (event) => {
+  if (held) {
+    event.preventDefault();
+  }
+});
+
 /** Returns false if a view in the container has to stay, and then points the person to it. */
 export function canReplace(container) {
   if (!held || !container.contains(held)) {

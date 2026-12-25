@@ -697,6 +697,39 @@ class WebAppTest {
 	}
 
 	@Test
+	void reloadingDuringAnUnknownResultAsksFirst() {
+		UUID account = this.wallet.openAccountWith("Reloading Payer", "500.00");
+		this.wallet.openAccount("Friend");
+		List<String> keys = new ArrayList<>();
+		List<Route> held = holdTheFirstReplyTo(PAYMENTS, keys);
+		List<String> questions = new ArrayList<>();
+		this.page.onDialog((dialog) -> {
+			questions.add(dialog.type());
+			dialog.dismiss();
+		});
+		logInAs("Reloading Payer");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		this.page.waitForCondition(() -> !held.isEmpty());
+		held.getFirst().abort();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+
+		this.page.evaluate("() => { setTimeout(() => location.reload()); }");
+		this.page.waitForCondition(() -> !questions.isEmpty());
+
+		assertThat(questions).containsExactly("beforeunload");
+		button("Try again").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(keys).hasSize(2);
+		assertThat(keys.getFirst()).isEqualTo(keys.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+		this.page.reload();
+		assertThat(heading("Reloading Payer")).isVisible();
+		assertThat(questions).hasSize(1);
+	}
+
+	@Test
 	void aLostReplyIsNotShownToTheNextPerson() {
 		this.wallet.openAccountWith("Leaving Payer", "500.00");
 		this.wallet.openAccount("Next Person");
