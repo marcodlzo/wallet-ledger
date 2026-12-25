@@ -2,6 +2,7 @@ import { cancelCashOutCode, createCashOutCode, getCashOutCodeStatus } from './ap
 import { hold, onAction, release, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import { onSubmit } from './form.js';
 import { AMOUNT_ERROR, parseAmount, showPesos, showTime } from './format.js';
+import { waitUntil } from './idle.js';
 
 const CHECK_EVERY_MS = 3000;
 
@@ -98,6 +99,8 @@ function showCode(slot, { id, code, amount, expiresAt }, onClose) {
     }
   }));
   show(slot, view);
+  // The customer may stand in a queue. The button to cancel is there for as long as the code may work.
+  waitUntil(expiresAt, () => view.isConnected && !cancel.hidden);
   watch(view, id, handlers);
 }
 

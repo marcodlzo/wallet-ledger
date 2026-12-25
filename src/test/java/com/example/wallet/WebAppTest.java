@@ -527,6 +527,96 @@ class WebAppTest {
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
 	}
 
+	/** The customer may stand in a queue for longer than the page normally stays open. */
+	@Test
+	void aCodeStaysOnThePageUntilItExpires() {
+		this.wallet.openAccountWith("Cash Queue", "1000.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Cash Queue");
+		getCode();
+
+		this.page.clock().runFor(9 * 60_000);
+		assertThat(this.page.locator(".cash-code")).isVisible();
+		this.page.clock().runFor(70_000);
+
+		assertThat(heading("Log in")).isVisible();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Done", "Cancel this code", "used", "expired" })
+	void aCodeThatIsNoLongerOpenDoesNotKeepThePageOpen(String end) {
+		String person = "Cash End " + end;
+		this.wallet.openAccountWith(person, "1000.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs(person);
+		String code = getCode();
+
+		switch (end) {
+			case "used" -> {
+				this.wallet.cashOut(WalletApi.newKey(), person, code);
+				this.page.clock().runFor(4000);
+				assertThat(heading("Your code was used")).isVisible();
+			}
+			case "expired" -> {
+				this.page.route("**/api/cash-out-codes/*", (route) -> route.fulfill(new Route.FulfillOptions()
+					.setContentType("application/json")
+					.setBody("{\"status\":\"EXPIRED\"}")));
+				this.page.clock().runFor(4000);
+				assertThat(this.page.getByText("This code no longer works.")).isVisible();
+			}
+			default -> {
+				button(end).click();
+				assertThat(button("Send money")).isVisible();
+			}
+		}
+		this.page.clock().runFor(6 * 60_000);
+
+		assertThat(heading("Log in")).isVisible();
+	}
+
+	@Test
+	void aCodeDoesNotKeepThePageOpenForTheNextPerson() {
+		this.wallet.openAccountWith("Cash Leaver", "1000.00");
+		this.wallet.openAccount("After Leaver");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Cash Leaver");
+		getCode();
+		button("Log out").click();
+		logInAs("After Leaver");
+		assertThat(heading("After Leaver")).isVisible();
+
+		this.page.clock().runFor(6 * 60_000);
+
+		assertThat(heading("Log in")).isVisible();
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void aWrongClockDoesNotKeepThePageOpenForLonger(boolean wrongFromTheStart) {
+		String person = wrongFromTheStart ? "Clock Behind" : "Clock Set Back";
+		this.wallet.openAccountWith(person, "1000.00");
+		this.page.clock().install();
+		this.page.reload();
+		long anHourAgo = System.currentTimeMillis() - 60 * 60_000;
+		if (wrongFromTheStart) {
+			this.page.clock().setSystemTime(anHourAgo);
+		}
+		logInAs(person);
+		getCode();
+		if (!wrongFromTheStart) {
+			this.page.clock().setSystemTime(anHourAgo);
+		}
+
+		this.page.clock().runFor(9 * 60_000);
+		assertThat(this.page.locator(".cash-code")).isVisible();
+		this.page.clock().runFor(60_000);
+
+		assertThat(heading("Log in")).isVisible();
+	}
+
 	@Test
 	void aCodeThatCouldNotBeCancelledStaysOnThePage() {
 		this.wallet.openAccountWith("Cash Offline", "1000.00");
