@@ -32,7 +32,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | A lost phone | The user can log out any device, or all others by changing the password. The token stops working at once. | `SessionApiTest`, `WebAppTest` |
 | Forged or expired tokens | Tokens are signed, and expire after 30 minutes. | `AccessTokenTest` |
 | Injected scripts that steal a token | Names are shown as text, and the browser only runs scripts from this app. | `WebAppTest`, `WebPageTest` |
-| A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text. | `CsvTest`, `StatementApiTest` |
+| A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text, also after a semicolon, where some spreadsheets start a new cell. | `CsvTest`, `StatementApiTest` |
 | A cash-in for the wrong amount or person | The agent can take it back for 24 hours, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
 | A request for money that is paid twice, or after it was cancelled | The request is closed in the same database transaction as the transfer. Only an open request can be paid. | `MoneyRequestApiTest`, `WebAppTest` |
 | Someone who floods people with requests for money | A user can send 20 requests a day, and 5 to the same person. | `MoneyRequestApiTest`, `WebAppTest` |

@@ -10,7 +10,11 @@ final class Csv {
 	/** Excel needs this at the start of the file to read it as UTF-8. */
 	static final String BYTE_ORDER_MARK = "\uFEFF";
 
-	private static final Pattern FORMULA = Pattern.compile("\\s*[=+\\-@].*", Pattern.DOTALL);
+	/**
+	 * The places in a text where a spreadsheet would find a formula. In countries with a decimal
+	 * comma, it separates cells with semicolons, and then ignores quotes in the middle of a cell.
+	 */
+	private static final Pattern FORMULA_START = Pattern.compile("^(?=\\s*[=+\\-@])|(?<=;)(?=[\\s\"]*[=+\\-@])");
 
 	private static final Pattern NEEDS_QUOTES = Pattern.compile(".*[\",\r\n].*", Pattern.DOTALL);
 
@@ -30,8 +34,8 @@ final class Csv {
 			return "";
 		}
 		String text = value.toString();
-		if (value instanceof String && FORMULA.matcher(text).matches()) {
-			text = "'" + text;
+		if (value instanceof String) {
+			text = FORMULA_START.matcher(text).replaceAll("'");
 		}
 		return NEEDS_QUOTES.matcher(text).matches() ? '"' + text.replace("\"", "\"\"") + '"' : text;
 	}
