@@ -17,6 +17,7 @@ import com.example.wallet.ratelimit.RateLimitedException;
 import com.example.wallet.user.InvalidLoginException;
 import com.example.wallet.user.MobileNumberTakenException;
 import com.example.wallet.user.WrongPasswordException;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -125,6 +126,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(RequestRejectedException ex) {
 		return malformed("A header or parameter contains characters that are not allowed");
+	}
+
+	/** Tomcat throws this for a parameter that it can't decode, such as "%zz". */
+	@ExceptionHandler
+	ProblemDetail handle(InvalidParameterException ex) {
+		return malformed("The parameters of this request can't be decoded");
 	}
 
 	/** Says nothing about the cause, because it could contain private details. The id leads to it in the log. */
