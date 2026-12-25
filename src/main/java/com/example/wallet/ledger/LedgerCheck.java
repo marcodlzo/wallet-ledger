@@ -24,7 +24,7 @@ class LedgerCheck {
 
 	private final JdbcClient jdbc;
 
-	/** Null until the first check. */
+	/** Null until the first check, and after one that failed. */
 	private volatile Integer mismatches;
 
 	LedgerCheck(JdbcClient jdbc, MeterRegistry metrics) {
@@ -38,7 +38,27 @@ class LedgerCheck {
 	/** One statement sees one moment in time, so payments can continue meanwhile. */
 	@Scheduled(cron = "0 30 2 * * *", zone = "Asia/Manila")
 	List<Mismatch> run() {
-		List<Mismatch> found = this.jdbc.sql("""
+		List<Mismatch> found;
+		try {
+			found = findMismatches();
+		}
+		catch (RuntimeException ex) {
+			// The number of an earlier check says nothing about today.
+			this.mismatches = null;
+			throw ex;
+		}
+		this.mismatches = found.size();
+		if (found.isEmpty()) {
+			logger.info("Every balance matches its ledger entries");
+		}
+		else {
+			logger.error("Balances that do not match their ledger entries: " + found);
+		}
+		return found;
+	}
+
+	private List<Mismatch> findMismatches() {
+		return this.jdbc.sql("""
 				SELECT a.id, a.balance, coalesce(sum(e.amount), 0)::bigint AS sum_of_entries
 				FROM accounts a LEFT JOIN ledger_entries e ON e.account_id = a.id
 				GROUP BY a.id
@@ -48,14 +68,6 @@ class LedgerCheck {
 			.query((row, i) -> new Mismatch(row.getObject("id", UUID.class), new Money(row.getLong("balance")),
 					new Money(row.getLong("sum_of_entries"))))
 			.list();
-		this.mismatches = found.size();
-		if (found.isEmpty()) {
-			logger.info("Every balance matches its ledger entries");
-		}
-		else {
-			logger.error("Balances that do not match their ledger entries: " + found);
-		}
-		return found;
 	}
 
 	record Mismatch(UUID accountId, Money balance, Money sumOfEntries) {
