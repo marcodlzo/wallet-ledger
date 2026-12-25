@@ -292,6 +292,7 @@ Business errors use the RFC 9457 problem format:
 
 - Anyone can still use up the 5 attempts of a mobile number on devices that never logged in to it. The owner then has to wait until 15 minutes after the first attempt, or use a device that did.
 - A device disappears from the list on the Security page when its login expires, after 30 minutes. From then on, it is only forgotten by changing the password, or when it was not used for 90 days.
+- For 24 hours, an agent can also take back a correct cash-in without the consent of the customer, if the money is still there. The customer then sees "Cash-in taken back" in their entries.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
 - The counters in the metrics start at zero after a restart, and each server has its own. Prometheus handles both, but for exact numbers, ask the ledger.
 - Registration has no limit. A script can open many wallets, and each one can look up more mobile numbers.
