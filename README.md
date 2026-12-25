@@ -261,7 +261,7 @@ Business errors use the RFC 9457 problem format:
 
 ## Design choices
 
-- **Row locks, not optimistic locking.** When many payments hit one account, optimistic locking makes most of them fail and retry. Row locks make them queue.
+- **Row locks, not optimistic locking.** When many payments hit one account, optimistic locking makes most of them fail and retry. Row locks make them queue. A payment that waits 5 seconds for a lock gives up with a 503, and can be retried with the same key.
 - **Failed transfers release their key.** The key is rolled back with the transfer. A user can top up and retry the same payment.
 - **Paying a request is an ordinary transfer.** The balance check, the daily limit and the idempotency key work as always. The ledger only gets the id of the request, so that one key can't pay two requests, and a callback that closes it. It marks the transfer, because the payer only saw a masked name and must not find the mobile number among the recent recipients.
 - **Asking for money has an idempotency key too.** Without it, a retry after a lost reply would leave two requests, and the other person might pay both.

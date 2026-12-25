@@ -19,6 +19,7 @@ import com.example.wallet.user.MobileNumberTakenException;
 import com.example.wallet.user.WrongPasswordException;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.MDC;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -132,6 +133,19 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(InvalidParameterException ex) {
 		return malformed("The parameters of this request can't be decoded");
+	}
+
+	/**
+	 * Another transaction held a lock for too long. Never a 4xx: the web page would take that for a
+	 * final refusal, and would not retry with the same key.
+	 */
+	@ExceptionHandler
+	ProblemDetail handle(PessimisticLockingFailureException ex) {
+		this.logger.warn("Gave up waiting for a database lock", ex);
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+				"The server is busy. Try again, with the same idempotency key if you sent one");
+		problem.setTitle("Busy");
+		return problem;
 	}
 
 	/** Says nothing about the cause, because it could contain private details. The id leads to it in the log. */
