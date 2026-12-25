@@ -1,5 +1,7 @@
 import { changePassword, closeSession, getLoginActivity, getSessions } from './api.js';
-import { onAction, render, replaceRows, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
+import {
+  onAction, render, replaceRows, revealNotice, show, showFieldErrors, showNotice, whileBusy,
+} from './dom.js';
 import { onSubmit } from './form.js';
 import { showDay, showDevice, showTime } from './format.js';
 
@@ -12,13 +14,16 @@ export function showSecurity(app, { goHome }) {
   showLogins(view);
 }
 
+/** Returns false if they can't be loaded. */
 async function showDevices(view) {
   try {
     const sessions = await getSessions();
     const list = view.querySelector('.devices');
     replaceRows(list, sessions.map((session) => toRow(view, session)), list.previousElementSibling);
+    return true;
   } catch {
     showNotice(view, 'Can’t load your devices. Check your connection.');
+    return false;
   }
 }
 
@@ -32,8 +37,15 @@ function toRow(view, { id, device, createdAt, current }) {
   close.setAttribute('aria-label', `Log out ${name}`);
   close.hidden = current;
   close.addEventListener('click', () => whileBusy(close, async () => {
-    await closeSession(id).catch((error) => showNotice(view, error.message));
-    await showDevices(view);
+    let failed = false;
+    await closeSession(id).catch((error) => {
+      failed = true;
+      showNotice(view, error.message);
+    });
+    const loaded = await showDevices(view);
+    if (failed || !loaded) {
+      revealNotice(view);
+    }
   }));
   return row;
 }
