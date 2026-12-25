@@ -2,6 +2,7 @@ package com.example.wallet.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -61,6 +63,13 @@ class AccessTokenTest {
 		String token = token(this.applicationEncoder, Instant.now().minusSeconds(300));
 
 		assertThat(this.wallet.getWithToken(token, "/api/accounts")).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void aTokenExpires30MinutesAfterTheLogin() {
+		Jwt token = this.applicationDecoder.decode(this.wallet.tokenOf("Ana"));
+
+		assertThat(Duration.between(token.getIssuedAt(), token.getExpiresAt())).isEqualTo(Duration.ofMinutes(30));
 	}
 
 	@Test
