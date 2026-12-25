@@ -166,6 +166,8 @@ A customer can spend 50,000 pesos a day and ask for 10 cash-out codes in 15 minu
 
 Tokens are signed with a random key by default, so a restart logs everyone out. To keep them valid, set `WALLET_JWT_SECRET` to the Base64 form of at least 32 random bytes.
 
+The app itself speaks plain HTTP. For real use, put a proxy with HTTPS in front, and do not expose port 8080 directly. Then set `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`, so that the app trusts the `X-Forwarded-*` headers of the proxy and tells browsers to use only HTTPS from then on.
+
 ### Metrics
 
 Prometheus can read `/actuator/prometheus`. Until you set `WALLET_METRICS_TOKEN` to a secret of at least 32 characters, nobody can. Give Prometheus the same secret:
