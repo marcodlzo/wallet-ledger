@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -728,6 +729,39 @@ class WebAppTest {
 		button("Send ₱200.00").click();
 
 		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+	}
+
+	/** For example the login page of a hotel network, or the error page of a proxy. */
+	@ParameterizedTest
+	@CsvSource({ "Hotel Guest, 200, <h1>Welcome</h1>", "Empty Guest, 200, ''", "Blocked Guest, 403, <h1>Blocked</h1>",
+			"Waiting Guest, 504, <h1>Timeout</h1>" })
+	void anAnswerFromSomethingElseThanTheServerIsAlsoAnUnknownResult(String person, int status, String body) {
+		UUID account = this.wallet.openAccountWith(person, "500.00");
+		this.wallet.openAccount("Friend");
+		List<String> keys = new ArrayList<>();
+		this.page.route(PAYMENTS, (route) -> {
+			keys.add(route.request().headers().get("idempotency-key"));
+			if (keys.size() == 1) {
+				route.fetch();
+				route.fulfill(
+						new Route.FulfillOptions().setStatus(status).setContentType("text/html").setBody(body));
+			}
+			else {
+				route.resume();
+			}
+		});
+		logInAs(person);
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		button("Try again").click();
+
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(keys).hasSize(2);
+		assertThat(keys.getFirst()).isEqualTo(keys.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
 	}
 
 	@Test

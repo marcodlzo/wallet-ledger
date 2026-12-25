@@ -42,7 +42,16 @@ export function logOut() {
 
 async function request(...details) {
   const text = await send(...details);
-  return text ? JSON.parse(text) : null;
+  return text ? readJson(text) : null;
+}
+
+/** The server only writes JSON. Anything else comes from a proxy or a login page of the network. */
+function readJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new NoReplyError();
+  }
 }
 
 async function send(method, path, body, headers = {}) {
@@ -62,25 +71,19 @@ async function send(method, path, body, headers = {}) {
   } catch {
     throw new NoReplyError();
   }
-  if (response.status >= 500) {
+  const isCutOff = response.ok && !text && response.status !== 204;
+  if (response.status >= 500 || isCutOff) {
     throw new NoReplyError();
   }
+  const problem = response.ok || !text ? null : readJson(text);
   if (response.status === 401 && token && token === sessionStorage.getItem(TOKEN)) {
     forgetToken();
     window.dispatchEvent(new Event('login-expired'));
   }
   if (!response.ok) {
-    throw new RefusedError(response.status, readProblem(text), Number(response.headers.get('Retry-After')));
+    throw new RefusedError(response.status, problem, Number(response.headers.get('Retry-After')));
   }
   return text;
-}
-
-function readProblem(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
 }
 
 export async function logIn(mobileNumber, password) {
