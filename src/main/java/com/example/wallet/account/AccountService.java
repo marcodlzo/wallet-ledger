@@ -46,6 +46,11 @@ public class AccountService {
 		return this.accounts.findByOwnerIdOrderByCreatedAt(ownerId);
 	}
 
+	@Transactional(readOnly = true)
+	public boolean hasAccount(UUID ownerId) {
+		return this.accounts.existsByOwnerId(ownerId);
+	}
+
 	/**
 	 * An account of another user is reported as missing, not as forbidden. Otherwise the
 	 * response would confirm that the account exists.

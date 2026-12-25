@@ -141,7 +141,7 @@ class MoneyRequestService {
 	/** Someone without an account can't pay, and the agent of a counter has none. */
 	private User findPayer(String mobileNumber) {
 		return this.users.findByMobileNumber(mobileNumber)
-			.filter((user) -> !this.accounts.listOwnedBy(user.getId()).isEmpty())
+			.filter((user) -> this.accounts.hasAccount(user.getId()))
 			.orElseThrow(RecipientNotFoundException::new);
 	}
 

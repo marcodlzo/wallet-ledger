@@ -20,6 +20,8 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
 	long countByOwnerId(UUID ownerId);
 
+	boolean existsByOwnerId(UUID ownerId);
+
 	/**
 	 * Locks the rows until the transaction ends. The fixed order matters: two transfers
 	 * between the same accounts always lock them in the same sequence, so they queue
