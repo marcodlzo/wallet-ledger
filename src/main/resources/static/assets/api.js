@@ -155,6 +155,10 @@ export function getEntries(accountId, direction, before) {
 /** @param month for example 2026-12 */
 export async function getStatement(accountId, month) {
   const text = await send('GET', `/accounts/${accountId}/statement?month=${month}`);
+  // Every statement starts with this heading, even an empty one. Anything else is not from the server.
+  if (!text.startsWith('Date,')) {
+    throw new NoReplyError();
+  }
   // Reading the text drops the byte order mark, which Excel needs to show names and notes correctly.
   return new Blob(['\uFEFF', text], { type: 'text/csv' });
 }

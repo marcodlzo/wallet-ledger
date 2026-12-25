@@ -1520,6 +1520,22 @@ class WebAppTest {
 		assertThat(Files.readString(download.path())).startsWith("\uFEFFDate,").contains(",Cash in,,100.00,100.00,");
 	}
 
+	/** For example the login page of a hotel network. */
+	@Test
+	void doesNotSaveSomethingElseAsAStatement() {
+		this.wallet.openAccountWith("Hotel Bookkeeper", "100.00");
+		List<Download> downloads = new ArrayList<>();
+		this.page.onDownload(downloads::add);
+		this.page.route("**/statement?month=*", (route) -> route
+			.fulfill(new Route.FulfillOptions().setContentType("text/html").setBody("<h1>Welcome</h1>")));
+		logInAs("Hotel Bookkeeper");
+		button("Statement").click();
+		button("Download").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Can’t reach the server");
+		assertThat(downloads).isEmpty();
+	}
+
 	@Test
 	void showsANameAsTextEvenIfItLooksLikeHtml() {
 		this.wallet.openAccount("<img src=x>");
