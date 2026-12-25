@@ -5,6 +5,7 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
@@ -15,7 +16,9 @@ import com.example.wallet.WalletApi;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class StatementApiTest {
@@ -24,6 +27,12 @@ class StatementApiTest {
 
 	@Autowired
 	WalletApi wallet;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Autowired
+	TransactionTemplate tx;
 
 	private final YearMonth thisMonth = YearMonth.now(ZoneId.of("Asia/Manila"));
 
@@ -79,6 +88,18 @@ class StatementApiTest {
 	}
 
 	@Test
+	void aMonthStartsAtMidnightInManila() {
+		UUID ana = this.wallet.openAccount("Statement Ana");
+		UUID last = insertCashInAt("2026-02-28T23:59:59+08:00", ana, 1000);
+		UUID first = insertCashInAt("2026-03-01T00:00:00+08:00", ana, 2000);
+
+		assertThat(body(statementOf("Statement Ana", ana, "2026-02"))).isEqualTo(
+				"\uFEFF" + HEADER + "\r\n2026-02-28,23:59:59,Cash in,,10.00,10.00," + last + "\r\n");
+		assertThat(body(statementOf("Statement Ana", ana, "2026-03"))).isEqualTo(
+				"\uFEFF" + HEADER + "\r\n2026-03-01,00:00:00,Cash in,,20.00,30.00," + first + "\r\n");
+	}
+
+	@Test
 	void theStatementOfAnotherUserLooksMissing() {
 		UUID ana = this.wallet.openAccountWith("Statement Ana", "100.00");
 
@@ -94,6 +115,33 @@ class StatementApiTest {
 
 	private MvcTestResult statementOf(String person, UUID accountId, String month) {
 		return this.wallet.getAs(person, "/api/accounts/%s/statement?month=%s".formatted(accountId, month));
+	}
+
+	/** Ledger rows can't be changed afterwards, so an old one has to be inserted as old. */
+	private UUID insertCashInAt(String time, UUID accountId, long amount) {
+		UUID id = UUID.randomUUID();
+		// Before the transaction, because it may log the agent in, and the login limit refuses to run inside one.
+		UUID agent = this.wallet.agentId();
+		this.tx.executeWithoutResult((status) -> {
+			this.jdbc.sql("""
+					INSERT INTO ledger_transactions
+					    (id, type, amount, requested_by, idempotency_key, request_fingerprint, created_at)
+					VALUES (?, 'CASH_IN', ?, ?, ?, 'test', ?)
+					""").params(id, amount, agent, newKey(), OffsetDateTime.parse(time)).update();
+			insertEntry(id, LedgerService.CASH_ACCOUNT, -amount);
+			insertEntry(id, accountId, amount);
+		});
+		return id;
+	}
+
+	private void insertEntry(UUID transactionId, UUID accountId, long amount) {
+		long balance = this.jdbc.sql("UPDATE accounts SET balance = balance + ? WHERE id = ? RETURNING balance")
+			.params(amount, accountId)
+			.query(Long.class)
+			.single();
+		this.jdbc.sql("""
+				INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after) VALUES (?, ?, ?, ?)
+				""").params(transactionId, accountId, amount, balance).update();
 	}
 
 }
