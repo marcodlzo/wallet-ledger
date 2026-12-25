@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -341,6 +343,80 @@ class WebAppTest {
 
 		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("The code may still work");
 		assertThat(this.page.locator(".cash-code")).isVisible();
+	}
+
+	@Test
+	void aCodeUsedJustBeforeItIsCancelledIsShownAsUsed() {
+		this.wallet.openAccountWith("Cash Crossing", "1000.00");
+		logInAs("Cash Crossing");
+		String code = getCode();
+		// Without an answer until then, the page can't know about the cash-out when the customer cancels.
+		AtomicInteger cancellations = new AtomicInteger();
+		this.page.onRequest((request) -> {
+			if (request.method().equals("DELETE")) {
+				cancellations.incrementAndGet();
+			}
+		});
+		this.page.route("**/api/cash-out-codes/*", (route) -> {
+			if (cancellations.get() == 0) {
+				route.abort();
+			}
+			else {
+				route.resume();
+			}
+		});
+		this.wallet.cashOut(WalletApi.newKey(), "Cash Crossing", code);
+
+		button("Cancel this code").click();
+
+		assertThat(this.page.getByText("The agent should now give you ₱400.00.")).isVisible();
+		button("Done").click();
+		assertThat(balance()).hasText("₱600.00");
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void aCodeUsedDuringASlowCancellationIsShownAsUsed(boolean answered) {
+		String person = answered ? "Cash Slow Cancel" : "Cash Lost Cancel";
+		this.wallet.openAccountWith(person, "1000.00");
+		logInAs(person);
+		String code = getCode();
+		List<Route> held = new ArrayList<>();
+		this.page.route("**/api/cash-out-codes", held::add);
+		button("Cancel this code").click();
+		this.page.waitForCondition(() -> !held.isEmpty());
+
+		this.wallet.cashOut(WalletApi.newKey(), person, code);
+
+		Locator instruction = this.page.getByText("The agent should now give you ₱400.00.");
+		assertThat(instruction).isVisible(SOON);
+		if (answered) {
+			this.page.waitForResponse("**/api/cash-out-codes", held.getFirst()::resume);
+		}
+		else {
+			held.getFirst().abort();
+		}
+		this.page.waitForTimeout(200);
+		assertThat(instruction).isVisible();
+		button("Done").click();
+		button("Statement").click();
+		assertThat(heading("Download a statement")).isVisible();
+	}
+
+	@Test
+	void aCancellationDoesNotHideThatTheCodeMayHaveBeenUsed() {
+		this.wallet.openAccountWith("Cash Unsure", "1000.00");
+		logInAs("Cash Unsure");
+		String code = getCode();
+		this.page.route("**/api/cash-out-codes/*", Route::abort);
+		this.wallet.cashOut(WalletApi.newKey(), "Cash Unsure", code);
+
+		button("Cancel this code").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("may have used it before you cancelled");
+		assertThat(button("Cancel this code")).isHidden();
+		this.page.unroute("**/api/cash-out-codes/*");
+		assertThat(this.page.getByText("The agent should now give you ₱400.00.")).isVisible(SOON);
 	}
 
 	@Test
@@ -1337,6 +1413,14 @@ class WebAppTest {
 		field("Mobile number").fill(local(this.wallet.mobileNumberOf(customer)));
 		field("Code").fill(code);
 		button("Pay out").click();
+	}
+
+	/** Gets a code for 400 pesos, and returns it the way the agent sends it. */
+	private String getCode() {
+		button("Cash out").click();
+		field("Amount").fill("400");
+		button("Get a code").click();
+		return this.page.locator(".cash-code").innerText().replace(" ", "");
 	}
 
 	private void askForMoney(String payer, String amount, String note) {
