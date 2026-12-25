@@ -1,6 +1,7 @@
 package com.example.wallet.ledger;
 
 import static com.example.wallet.WalletApi.newKey;
+import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -53,21 +54,41 @@ class LedgerIntegrityTest {
 	}
 
 	@Test
+	void transactionsCannotBeChanged() {
+		assertThatThrownBy(() -> this.jdbc.sql("UPDATE ledger_transactions SET amount = 1 WHERE requested_by = ?")
+			.param(this.wallet.userId("Ana"))
+			.update()).hasMessageContaining("append-only");
+	}
+
+	@Test
+	void transactionsCannotBeDeleted() {
+		assertThatThrownBy(() -> this.jdbc.sql("DELETE FROM ledger_transactions WHERE requested_by = ?")
+			.param(this.wallet.userId("Ana"))
+			.update()).hasMessageContaining("append-only");
+	}
+
+	@Test
 	void aTransactionMustSumToZero() {
 		UUID transactionId = UUID.randomUUID();
 
 		assertThatThrownBy(() -> this.tx.executeWithoutResult((status) -> {
-			this.jdbc.sql("""
-					INSERT INTO ledger_transactions (id, type, amount, requested_by, idempotency_key, request_fingerprint)
-					VALUES (?, 'CASH_IN', 500, ?, ?, 'test')""")
-				.param(transactionId)
-				.param(this.wallet.userId("Ana"))
-				.param(newKey())
-				.update();
-			this.jdbc.sql("""
-					INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after)
-					VALUES (?, ?, 500, 8000)""").param(transactionId).param(this.ana).update();
+			insertTransaction(transactionId);
+			insertEntry(transactionId);
 		})).hasStackTraceContaining("does not balance");
+	}
+
+	@Test
+	void aTransactionMustHaveEntries() {
+		assertThatThrownBy(() -> this.tx.executeWithoutResult((status) -> insertTransaction(UUID.randomUUID())))
+			.hasStackTraceContaining("does not balance: 0 entries");
+	}
+
+	@Test
+	void aFinishedTransactionGetsNoMoreEntries() {
+		UUID finished = UUID.fromString(read(this.wallet.cashIn(newKey(), this.ana, "10.00"), "$.transactionId"));
+
+		assertThatThrownBy(() -> this.tx.executeWithoutResult((status) -> insertEntry(finished)))
+			.hasStackTraceContaining("does not balance: 3 entries");
 	}
 
 	@Test
@@ -85,6 +106,22 @@ class LedgerIntegrityTest {
 				""").query(Long.class).single();
 
 		assertThat(mismatches).isZero();
+	}
+
+	private void insertTransaction(UUID id) {
+		this.jdbc.sql("""
+				INSERT INTO ledger_transactions (id, type, amount, requested_by, idempotency_key, request_fingerprint)
+				VALUES (?, 'CASH_IN', 500, ?, ?, 'test')""")
+			.param(id)
+			.param(this.wallet.userId("Ana"))
+			.param(newKey())
+			.update();
+	}
+
+	private void insertEntry(UUID transactionId) {
+		this.jdbc.sql("""
+				INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after)
+				VALUES (?, ?, 500, 8000)""").param(transactionId).param(this.ana).update();
 	}
 
 }
