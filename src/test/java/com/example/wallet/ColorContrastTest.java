@@ -28,6 +28,14 @@ class ColorContrastTest {
 		assertThat(contrast(colors("dark"), text, background)).as("dark").isGreaterThanOrEqualTo(4.5);
 	}
 
+	/** People who use a keyboard need to see where they are. A line needs less contrast than text. */
+	@ParameterizedTest
+	@ValueSource(strings = { "paper", "field" })
+	void theFocusRingIsVisibleInBothThemes(String background) throws IOException {
+		assertThat(contrast(colors("light"), "focus", background)).as("light").isGreaterThanOrEqualTo(3);
+		assertThat(contrast(colors("dark"), "focus", background)).as("dark").isGreaterThanOrEqualTo(3);
+	}
+
 	/** Phones paint the bar around the page in this color. */
 	@ParameterizedTest
 	@ValueSource(strings = { "light", "dark" })
