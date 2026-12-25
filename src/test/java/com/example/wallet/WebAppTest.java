@@ -396,6 +396,104 @@ class WebAppTest {
 	}
 
 	@Test
+	void aLostReplyIsStillShownAfterClickingSomethingElse() {
+		UUID account = this.wallet.openAccountWith("Impatient Payer", "500.00");
+		this.wallet.openAccount("Friend");
+		List<String> keys = new ArrayList<>();
+		List<Route> held = holdTheFirstReplyTo(PAYMENTS, keys);
+		logInAs("Impatient Payer");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		this.page.waitForCondition(() -> !held.isEmpty());
+
+		button("Cash in").click();
+		held.getFirst().abort();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		for (String elsewhere : List.of("Cash in", "Statement", "Security")) {
+			button(elsewhere).click();
+			assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		}
+		button("Try again").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(keys).hasSize(2);
+		assertThat(keys.getFirst()).isEqualTo(keys.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+		button("Done").click();
+		button("Security").click();
+		assertThat(heading("Security")).isVisible();
+	}
+
+	@Test
+	void aLostReplyIsStillShownAfterOpeningSecurity() {
+		UUID account = this.wallet.openAccountWith("Security Payer", "500.00");
+		this.wallet.openAccount("Friend");
+		List<String> keys = new ArrayList<>();
+		List<Route> held = holdTheFirstReplyTo(PAYMENTS, keys);
+		logInAs("Security Payer");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		this.page.waitForCondition(() -> !held.isEmpty());
+
+		button("Security").click();
+		held.getFirst().abort();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		button("Try again").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(keys).hasSize(2);
+		assertThat(keys.getFirst()).isEqualTo(keys.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+	}
+
+	@Test
+	void theAgentStillSeesALostReplyAfterClickingSomethingElse() {
+		UUID account = this.wallet.openAccount("Counter Hurry");
+		List<String> keys = new ArrayList<>();
+		List<Route> held = holdTheFirstReplyTo("**/api/cash-ins", keys);
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		assertThat(heading("Counter")).isVisible();
+		enterPayment("Counter Hurry", "300");
+		button("Cash in ₱300.00").click();
+		this.page.waitForCondition(() -> !held.isEmpty());
+
+		button("Cash out").click();
+		held.getFirst().abort();
+
+		assertThat(this.page.locator(".desk").getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		assertThat(button("Cash in")).hasAttribute("aria-pressed", "true");
+		button("Try again").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(keys).hasSize(2);
+		assertThat(keys.getFirst()).isEqualTo(keys.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+	}
+
+	@Test
+	void aLostReplyIsNotShownToTheNextPerson() {
+		this.wallet.openAccountWith("Leaving Payer", "500.00");
+		this.wallet.openAccount("Next Person");
+		List<Route> held = holdTheFirstReplyTo(PAYMENTS, new ArrayList<>());
+		logInAs("Leaving Payer");
+		button("Send money").click();
+		enterPayment("Next Person", "200");
+		button("Send ₱200.00").click();
+		this.page.waitForCondition(() -> !held.isEmpty());
+
+		button("Log out").click();
+		logInAs("Next Person");
+		assertThat(heading("Next Person")).isVisible();
+		held.getFirst().abort();
+		this.page.waitForTimeout(200);
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).isHidden();
+		button("Security").click();
+		assertThat(heading("Security")).isVisible();
+	}
+
+	@Test
 	void aServerErrorIsAlsoTreatedAsAnUnknownResult() {
 		this.wallet.openAccountWith("Server Error", "500.00");
 		this.wallet.openAccount("Friend");
@@ -1028,6 +1126,27 @@ class WebAppTest {
 				route.resume();
 			}
 		});
+	}
+
+	/**
+	 * The server does what it was asked, but the browser waits for the first reply.
+	 *
+	 * @param keys gets the idempotency key of every request
+	 * @return the first request, once it was made
+	 */
+	private List<Route> holdTheFirstReplyTo(String url, List<String> keys) {
+		List<Route> held = new ArrayList<>();
+		this.page.route(url, (route) -> {
+			keys.add(route.request().headers().get("idempotency-key"));
+			if (held.isEmpty()) {
+				route.fetch();
+				held.add(route);
+			}
+			else {
+				route.resume();
+			}
+		});
+		return held;
 	}
 
 	private Locator requests() {
