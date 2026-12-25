@@ -27,7 +27,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | A password that is easy to guess | A new password must not be a very common one or contain the user's own mobile number. This also counts for the agent. | `UserApiTest`, `SessionApiTest`, `AgentSetupTest` |
 | A stranger who enters wrong passwords to lock the owner out | The stranger can't use up the attempts of the owner's own devices. | `KnownDeviceApiTest`, `WebAppTest` |
 | Someone who tries to get in unnoticed | The Security page lists the last logins and wrong passwords, with the kind of device and whether it is new. | `LoginActivityApiTest`, `WebAppTest` |
-| Cash collected with a code from a stolen login | Changing the password or logging out a device also ends the open cash-out code, in the same database transaction. | `CashOutApiTest` |
+| Cash collected with a code from a stolen login | Changing the password or logging out a device also ends the open cash-out code, in the same database transaction. The wallet of the owner shows an open code, also after the other login logged out, and the owner can cancel it. | `CashOutApiTest`, `WebAppTest` |
 | A stolen login | A user can send and cash out at most 50,000 pesos a day, over all their accounts. | `DailyLimitTest`, `ConcurrentTransferTest` |
 | A login that fills the database with accounts | A user can have at most 100 accounts. | `AccountApiTest` |
 | A lost phone | The user can log out any device, or all others by changing the password. The token stops working at once. | `SessionApiTest`, `WebAppTest` |

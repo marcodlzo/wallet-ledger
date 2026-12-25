@@ -47,16 +47,27 @@ export function startCashOut(slot, accountId, { checkAmount, onClose }) {
   show(slot, view);
 }
 
-function showCode(slot, { id, code, amount, expiresAt }, onClose) {
+/**
+ * Lets a customer watch or cancel their code.
+ *
+ * @param openCode.code the digits, which only the answer to a request for a new code has
+ */
+export function showCode(slot, { id, code, amount, expiresAt }, onClose) {
   const view = render('cash-out-code', {
-    code: code.replace(/^(\d{3})/, '$1 '),
+    code: code?.replace(/^(\d{3})/, '$1 ') ?? '',
     terms: `For ${showPesos(amount)}, until ${showTime(expiresAt)}.`,
+    reminder: code
+      ? 'After you press Done, you can’t see this code again.'
+      : 'The code can’t be shown again. If you don’t have it, cancel it and get a new one.',
   });
+  const digits = view.querySelector('.cash-code');
+  digits.hidden = !code;
   const cancel = view.querySelector('[data-action="cancel"]');
 
   function showEnded(message) {
     showNotice(view, message);
-    view.querySelector('.cash-code').classList.add('is-expired');
+    digits.classList.add('is-expired');
+    view.querySelector('[data-text="reminder"]').hidden = true;
     cancel.hidden = true;
   }
 
@@ -101,8 +112,11 @@ function showCode(slot, { id, code, amount, expiresAt }, onClose) {
     }
   }));
   show(slot, view);
-  // The customer may stand in a queue. The button to cancel is there for as long as the code may work.
-  waitUntil(expiresAt, () => view.isConnected && !cancel.hidden);
+  // The customer may stand in a queue, but only needs the page there if it has the digits.
+  if (code) {
+    // The button to cancel is there for as long as the code may work.
+    waitUntil(expiresAt, () => view.isConnected && !cancel.hidden);
+  }
   watch(view, id, handlers);
 }
 

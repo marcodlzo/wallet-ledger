@@ -528,6 +528,164 @@ class WebAppTest {
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
 	}
 
+	@Test
+	void aCustomerCancelsTheirCodeAfterAReload() {
+		UUID account = this.wallet.openAccountWith("Code Reloader", "1000.00");
+		logInAs("Code Reloader");
+		assertThat(balance()).isVisible();
+		assertThat(openCode()).isHidden();
+		String code = getCode();
+		assertThat(this.page.getByText("After you press Done, you can’t see this code again.")).isVisible();
+		this.page.reload();
+		assertThat(openCode()).containsText(
+				Pattern.compile("You have a cash-out code for ₱400\\.00, until \\d{1,2}:\\d{2}\\s[AP]M\\."));
+
+		viewCode().click();
+		assertThat(heading("Your cash-out code")).isVisible();
+		assertThat(this.page.locator(".cash-code")).isHidden();
+		assertThat(this.page.getByText(
+				"The code can’t be shown again. If you don’t have it, cancel it and get a new one.")).isVisible();
+		assertThat(this.page.getByText("After you press Done")).isHidden();
+		button("Cancel this code").click();
+
+		assertThat(button("Send money")).isVisible();
+		assertThat(openCode()).isHidden();
+		this.wallet.cashOut(WalletApi.newKey(), "Code Reloader", code);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
+	}
+
+	@Test
+	void aCodeUsedAfterAReloadIsShownAsUsed() {
+		this.wallet.openAccountWith("Code Returner", "1000.00");
+		logInAs("Code Returner");
+		String code = getCode();
+		this.page.reload();
+		viewCode().click();
+		assertThat(heading("Your cash-out code")).isVisible();
+
+		this.wallet.cashOut(WalletApi.newKey(), "Code Returner", code);
+
+		assertThat(this.page.getByText("The agent should now give you ₱400.00.")).isVisible(SOON);
+		button("Done").click();
+		assertThat(balance()).hasText("₱600.00");
+		assertThat(openCode()).isHidden();
+	}
+
+	/** The page still shows a code that the agent has used, and the customer cancels it before the page knows. */
+	@Test
+	void aCodeUsedJustBeforeItIsCancelledAfterAReloadIsShownAsUsed() {
+		this.wallet.openAccountWith("Code Crosser", "1000.00");
+		logInAs("Code Crosser");
+		String code = getCode();
+		this.page.reload();
+		assertThat(openCode()).isVisible();
+		this.wallet.cashOut(WalletApi.newKey(), "Code Crosser", code);
+
+		viewCode().click();
+		button("Cancel this code").click();
+
+		assertThat(this.page.getByText("The agent should now give you ₱400.00.")).isVisible();
+	}
+
+	@Test
+	void aRefreshDoesNotReplaceTheDigitsOfACode() {
+		this.wallet.openAccountWith("Code Reader", "1000.00");
+		logInAs("Code Reader");
+		String code = getCode();
+
+		this.page.waitForResponse("**/api/cash-out-codes", () -> button("Refresh").click());
+		this.page.waitForTimeout(200);
+
+		assertThat(this.page.locator(".cash-code")).hasText(code.substring(0, 3) + " " + code.substring(3));
+		assertThat(this.page.getByRole(AriaRole.ALERT)).isHidden();
+		assertThat(openCode()).isHidden();
+		button("Done").click();
+		assertThat(openCode()).isVisible();
+	}
+
+	/** The answer is from before there was a code, so it says nothing about the new one. */
+	@Test
+	void aSlowAnswerDoesNotHideANewCode() {
+		this.wallet.openAccountWith("Code Racer", "1000.00");
+		logInAs("Code Racer");
+		assertThat(balance()).isVisible();
+		Runnable answer = holdTheAnswerFrom("**/api/cash-out-codes", () -> button("Refresh").click());
+		getCode();
+		button("Done").click();
+		assertThat(openCode()).isVisible();
+
+		answer.run();
+
+		assertThat(openCode()).isVisible();
+	}
+
+	@Test
+	void theKeyboardFocusStaysNearACodeThatIsGone() {
+		UUID account = this.wallet.openAccountWith("Code Keyboard", "1000.00");
+		String code = WalletApi.read(this.wallet.cashOutCodeAs("Code Keyboard", account, "400.00"), "$.code");
+		logInAs("Code Keyboard");
+		viewCode().focus();
+		this.wallet.cashOut(WalletApi.newKey(), "Code Keyboard", code);
+
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+
+		assertThat(openCode()).isHidden();
+		assertThat(button("Send money")).isFocused();
+	}
+
+	@Test
+	void saysWhenTheOpenCodeMayBeOutOfDate() {
+		UUID account = this.wallet.openAccountWith("Code Unclear", "1000.00");
+		this.wallet.cashOutCodeAs("Code Unclear", account, "400.00");
+		logInAs("Code Unclear");
+		assertThat(openCode()).isVisible();
+		this.page.route("**/api/cash-out-codes", Route::abort);
+
+		button("Refresh").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT))
+			.hasText("Can’t reach the server. What you see may be out of date.");
+		assertThat(openCode()).isVisible();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "320, 640, 16", "195, 400, 16", "320, 640, 32" })
+	void anOpenCodeFitsASmallPhone(int width, int height, int fontSize) {
+		String person = "Code Phone " + width + " " + fontSize;
+		UUID account = this.wallet.openAccountWith(person, "9999999999.99");
+		this.wallet.cashOutCodeAs(person, account, "9999999999.99");
+		this.page.setViewportSize(width, height);
+		this.page.evaluate("(size) => { document.documentElement.style.fontSize = `${size}px`; }", fontSize);
+		logInAs(person);
+
+		assertThat(openCode()).containsText("₱9,999,999,999.99");
+		assertIsReadable(openCode().locator("p"), fontSize);
+		assertFitsTheWidth(width);
+
+		viewCode().click();
+		assertThat(heading("Your cash-out code")).isVisible();
+		assertFitsTheWidth(width);
+	}
+
+	/** Without the digits there is nothing to show at the counter, so the page need not wait in the queue. */
+	@Test
+	void aCodeWithoutItsDigitsDoesNotKeepThePageOpen() {
+		this.wallet.openAccountWith("Code Forgetter", "1000.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Code Forgetter");
+		getCode();
+		button("Done").click();
+		viewCode().click();
+		assertThat(heading("Your cash-out code")).isVisible();
+
+		this.page.clock().runFor(4 * 60_000);
+		assertThat(heading("Your cash-out code")).isVisible();
+		this.page.clock().runFor(70_000);
+
+		assertThat(heading("Log in")).isVisible();
+	}
+
 	/** The customer may stand in a queue for longer than the page normally stays open. */
 	@Test
 	void aCodeStaysOnThePageUntilItExpires() {
@@ -768,6 +926,7 @@ class WebAppTest {
 	void aCodeOnItsWayIsAlwaysShown() {
 		this.wallet.openAccountWith("Code Waiter", "1000.00");
 		logInAs("Code Waiter");
+		assertThat(balance()).isVisible();
 		Runnable answer = holdTheAnswerFrom("**/api/cash-out-codes", () -> {
 			button("Cash out").click();
 			field("Amount").fill("400");
@@ -805,6 +964,7 @@ class WebAppTest {
 	void theCashOutFormCanBeLeftAfterALostReply() {
 		this.wallet.openAccountWith("Code Offline", "1000.00");
 		logInAs("Code Offline");
+		assertThat(balance()).isVisible();
 		this.page.route("**/api/cash-out-codes", Route::abort);
 		button("Cash out").click();
 		field("Amount").fill("400");
@@ -822,7 +982,7 @@ class WebAppTest {
 		logInAs("Code Quitter");
 		AtomicInteger codes = new AtomicInteger();
 		this.page.onRequest((request) -> {
-			if (request.url().endsWith("/api/cash-out-codes")) {
+			if (request.method().equals("POST") && request.url().endsWith("/api/cash-out-codes")) {
 				codes.incrementAndGet();
 			}
 		});
@@ -2256,6 +2416,15 @@ class WebAppTest {
 			this.page.waitForResponse(url, answers.getFirst()::run);
 			this.page.waitForTimeout(200);
 		};
+	}
+
+	/** The line in the wallet about a code that still works. */
+	private Locator openCode() {
+		return this.page.locator(".open-code");
+	}
+
+	private Locator viewCode() {
+		return button("View your cash-out code");
 	}
 
 	private Locator requests() {
