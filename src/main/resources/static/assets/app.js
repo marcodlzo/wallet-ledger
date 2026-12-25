@@ -36,7 +36,9 @@ async function start() {
     if (!isCurrent()) {
       return;
     }
-    if (error instanceof NoReplyError) {
+    // After a reload there is no page to stay on, and "Loading…" would never go away.
+    const isRefusedReload = error.status !== undefined && app.querySelector('.loading') !== null;
+    if (error instanceof NoReplyError || isRefusedReload) {
       showOffline();
     } else if (error.status !== 401) {
       throw error;
