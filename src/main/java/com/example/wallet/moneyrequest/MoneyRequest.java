@@ -89,6 +89,10 @@ class MoneyRequest {
 		return this.accountId;
 	}
 
+	UUID getPayerId() {
+		return this.payerId;
+	}
+
 	Money getAmount() {
 		return new Money(this.amount);
 	}
