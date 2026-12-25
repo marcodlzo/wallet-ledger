@@ -51,29 +51,54 @@ function showCode(slot, { id, code, amount, expiresAt }, onClose) {
     code: code.replace(/^(\d{3})/, '$1 '),
     terms: `For ${showPesos(amount)}, until ${showTime(expiresAt)}.`,
   });
+  const cancel = view.querySelector('[data-action="cancel"]');
+
+  function showEnded(message) {
+    showNotice(view, message);
+    view.querySelector('.cash-code').classList.add('is-expired');
+    cancel.hidden = true;
+  }
+
+  const handlers = {
+    USED() {
+      // A cancellation that still waits for its answer must not keep this from the customer.
+      release(view);
+      showUsed(slot, amount, onClose);
+    },
+    EXPIRED: () => showEnded('This code no longer works. Get a new one if you still want cash.'),
+  };
+
   onAction(view, 'close', onClose);
-  onAction(view, 'cancel', (event) => whileBusy(event.currentTarget, async () => {
+  cancel.addEventListener('click', () => whileBusy(cancel, async () => {
     hold(view);
+    let status;
     try {
       await cancelCashOutCode();
+      // The server says yes even if the agent used the code first, and then cash is due.
+      status = await getCashOutCodeStatus(id).catch(() => null);
     } catch {
-      showNotice(view, 'The code may still work. Check your connection, then cancel it again.');
+      if (!cancel.hidden) {
+        showNotice(view, 'The code may still work. Check your connection, then cancel it again.');
+      }
       return;
     } finally {
       release(view);
     }
-    if (view.isConnected) {
+    if (!view.isConnected) {
+      return;
+    }
+    if (status === 'USED') {
+      handlers.USED();
+    } else if (status === 'EXPIRED') {
       onClose();
+    } else if (!cancel.hidden) {
+      // The page keeps asking, so this stays only until there is an answer.
+      showEnded('This code no longer works, but the agent may have used it before you cancelled. '
+        + `If your balance went down by ${showPesos(amount)}, the agent should give you the cash.`);
     }
   }));
-  show(slot, view);  watch(view, id, {
-    USED: () => showUsed(slot, amount, onClose),
-    EXPIRED() {
-      showNotice(view, 'This code no longer works. Get a new one if you still want cash.');
-      view.querySelector('.cash-code').classList.add('is-expired');
-      view.querySelector('[data-action="cancel"]').hidden = true;
-    },
-  });
+  show(slot, view);
+  watch(view, id, handlers);
 }
 
 /** Asks for the status of the code while the customer looks at it, until it can no longer change. */
