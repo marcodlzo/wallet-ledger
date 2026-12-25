@@ -14,16 +14,28 @@ const navigation = {
   logOut: leave,
 };
 
+// Goes up when another load starts or the login page appears, so older answers can be ignored.
+let latestLoad = 0;
+
 async function start() {
+  latestLoad += 1;
+  const thisLoad = latestLoad;
+  const isCurrent = () => thisLoad === latestLoad;
   if (!isLoggedIn()) {
     showLoginPage();
     return;
   }
   try {
     const profile = await getProfile();
+    if (!isCurrent()) {
+      return;
+    }
     const showHome = profile.role === 'AGENT' ? showCounter : showWallet;
-    await showHome(app, profile, navigation);
+    await showHome(app, profile, { ...navigation, isCurrent });
   } catch (error) {
+    if (!isCurrent()) {
+      return;
+    }
     if (error instanceof NoReplyError) {
       showOffline();
     } else if (error.status !== 401) {
@@ -42,6 +54,7 @@ function showOffline() {
 /** Nothing of the person who was logged in stays on the page, whatever it was waiting for. */
 function showLoginPage(notice) {
   release();
+  latestLoad += 1;
   showLogin(app, start, notice);
 }
 

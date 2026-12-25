@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
+import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
@@ -957,6 +958,56 @@ class WebAppTest {
 	}
 
 	@Test
+	void aSlowWalletDoesNotAppearAfterLoggingOut() {
+		this.wallet.openAccountWith("Slow Loader", "123.00");
+		logInAs("Slow Loader");
+		assertThat(heading("Slow Loader")).isVisible();
+		Runnable answer = tryAgainWithoutAnAnswerFrom("**/entries?*");
+
+		button("Log out").click();
+		answer.run();
+
+		assertThat(heading("Log in")).isVisible();
+		assertThat(balance()).hasCount(0);
+	}
+
+	@Test
+	void aSlowCounterDoesNotReplaceTheWalletOfTheNextPerson() {
+		this.wallet.openAccountWith("After Agent", "123.00");
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		assertThat(heading("Counter")).isVisible();
+		Runnable answer = tryAgainWithoutAnAnswerFrom("**/api/me");
+
+		button("Log out").click();
+		logInAs("After Agent");
+		assertThat(balance()).hasText("₱123.00");
+		answer.run();
+
+		assertThat(heading("Counter")).hasCount(0);
+		assertThat(balance()).hasText("₱123.00");
+	}
+
+	@Test
+	void aSlowWalletDoesNotAppearAfterTheIdleLogout() {
+		this.wallet.openAccountWith("Slow And Idle", "123.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Slow And Idle");
+		assertThat(heading("Slow And Idle")).isVisible();
+		Runnable answer = tryAgainWithoutAnAnswerFrom("**/entries?*");
+
+		// The computer slept: the time jumped, but the request did not time out yet.
+		long now = ((Number) this.page.evaluate("Date.now()")).longValue();
+		this.page.clock().setSystemTime(now + 6 * 60_000);
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+		assertThat(heading("Log in")).isVisible();
+		answer.run();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("nobody used the page for 5 minutes");
+		assertThat(balance()).hasCount(0);
+	}
+
+	@Test
 	void anExpiredLoginReturnsToTheLoginPage() {
 		this.wallet.openAccountWith("Expired", "100.00");
 		logInAs("Expired");
@@ -1147,6 +1198,35 @@ class WebAppTest {
 			}
 		});
 		return held;
+	}
+
+	/**
+	 * Opens the page without a connection, then tries again when there is one. The server answers,
+	 * but the first answer from this URL is held back.
+	 *
+	 * @return lets the browser have that answer
+	 */
+	private Runnable tryAgainWithoutAnAnswerFrom(String url) {
+		this.page.route("**/api/me", Route::abort);
+		this.page.reload();
+		assertThat(heading("Can’t reach the server")).isVisible();
+		this.page.unroute("**/api/me");
+		List<Runnable> answers = new ArrayList<>();
+		this.page.route(url, (route) -> {
+			if (answers.isEmpty()) {
+				APIResponse response = route.fetch();
+				answers.add(() -> route.fulfill(new Route.FulfillOptions().setResponse(response)));
+			}
+			else {
+				route.resume();
+			}
+		});
+		button("Try again").click();
+		this.page.waitForCondition(() -> !answers.isEmpty());
+		return () -> {
+			this.page.waitForResponse(url, answers.getFirst()::run);
+			this.page.waitForTimeout(200);
+		};
 	}
 
 	private Locator requests() {
