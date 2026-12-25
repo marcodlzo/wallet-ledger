@@ -9,8 +9,13 @@ import { showMobileNumber } from './format.js';
  * @param form has the inputs "mobileNumber" and "amount", and a place for the list
  */
 export async function offerRecentRecipients(form) {
-  const people = await getRecentRecipients().catch(() => []);
   const { mobileNumber: numberInput, amount: amountInput } = form.elements;
+  const numberAtStart = numberInput.value;
+  const people = await getRecentRecipients().catch(() => []);
+  // The list would push the amount away, and a tap meant for it could choose another person.
+  if (numberInput.value !== numberAtStart) {
+    return;
+  }
   form.querySelector('.recent').append(...people.map(({ name, mobileNumber }) => {
     const number = showMobileNumber(mobileNumber);
     const button = render('recent-recipient', { name, mobileNumber: number });

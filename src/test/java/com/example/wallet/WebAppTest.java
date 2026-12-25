@@ -1543,25 +1543,36 @@ class WebAppTest {
 		assertThat(this.page.getByText("You asked Ho••• for ₱25.00.")).isVisible();
 	}
 
-	/** The server may have the first request, so "try again" must send the same one. */
+	/** The list would push the amount away, and a tap meant for it could choose another person. */
 	@ParameterizedTest
-	@ValueSource(booleans = { true, false })
-	void aRecentRecipientDoesNotChangeARequestWithAnUnknownResult(boolean listIsLate) {
-		String person = listIsLate ? "Late List" : "Early List";
+	@ValueSource(strings = { "Ask for money", "Send money" })
+	void recentRecipientsThatArriveWhileTypingAreNotShown(String form) {
+		String person = "Late List " + form.substring(0, 3);
+		UUID account = this.wallet.openAccountWith(person, "100.00");
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Housemate"), "10.00");
+		logInAs(person);
+		Runnable answer = holdTheAnswerFrom("**/api/recent-recipients", () -> button(form).click());
+		field("Mobile number").fill("0917");
+
+		answer.run();
+
+		assertThat(this.page.locator(".recent")).isHidden();
+		assertThat(field("Mobile number")).hasValue("0917");
+	}
+
+	/** The server may have the first request, so "try again" must send the same one. */
+	@Test
+	void aRecentRecipientDoesNotChangeARequestWithAnUnknownResult() {
+		String person = "Early List";
 		UUID account = this.wallet.openAccountWith(person, "100.00");
 		this.wallet.openAccount("Asked First");
 		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Housemate"), "10.00");
 		loseTheFirstReplyTo(REQUESTS);
 		logInAs(person);
-		Runnable answer = holdTheAnswerFrom("**/api/recent-recipients", () -> button("Ask for money").click());
-		if (!listIsLate) {
-			answer.run();
-		}
+		button("Ask for money").click();
+		assertThat(recentRecipient("Ho•••", "Housemate")).isVisible();
 		askForMoney("Asked First", "50", "");
 		assertThat(button("Try again")).isVisible();
-		if (listIsLate) {
-			answer.run();
-		}
 
 		recentRecipient("Ho•••", "Housemate").click();
 
