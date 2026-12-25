@@ -178,10 +178,10 @@ class CounterApiTest {
 	void aCashInTakenBackLaterCountsOnTheDayItWasTakenBack() {
 		UUID agent = this.wallet.userId("Counter Late Agent");
 		String token = agentTokenOf("Counter Late Agent");
-		// As long ago as still allowed, so that it was yesterday.
-		UUID wrong = insertCashIn("23 hours 59 minutes 30 seconds", this.wallet.openAccount("Counter Ana"), agent);
+		UUID account = this.wallet.openAccount("Counter Ana");
+		UUID wrong = insertCashIn("24 hours", account, agent);
 
-		this.ledger.reverseCashIn(agent, newKey(), wrong);
+		insertReversal(wrong, account, agent);
 
 		LocalDate today = LocalDate.now(MANILA);
 		assertThat(totals(token, today.minusDays(1))).isEqualTo("10.00 - 0.00 = 10.00");
@@ -280,6 +280,25 @@ class CounterApiTest {
 				INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after)
 				SELECT ?, id, CASE WHEN type = 'SYSTEM' THEN -1000 ELSE 1000 END, balance FROM changed
 				""").params(LedgerService.CASH_ACCOUNT, accountId, id).update();
+	}
+
+	/** Through the API, only a cash-in of the last 15 minutes can be taken back, which is rarely one of yesterday. */
+	private void insertReversal(UUID cashIn, UUID accountId, UUID agentId) {
+		UUID id = UUID.randomUUID();
+		this.tx.executeWithoutResult((status) -> {
+			this.jdbc.sql("""
+					INSERT INTO ledger_transactions
+					    (id, type, amount, requested_by, idempotency_key, request_fingerprint, reverses, created_at)
+					VALUES (?, 'REVERSAL', 1000, ?, ?, 'test', ?, now())
+					""").params(id, agentId, newKey(), cashIn).update();
+			this.jdbc.sql("""
+					WITH changed AS (
+					    UPDATE accounts SET balance = balance + CASE WHEN type = 'SYSTEM' THEN 1000 ELSE -1000 END
+					    WHERE id IN (?, ?) RETURNING id, type, balance)
+					INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after)
+					SELECT ?, id, CASE WHEN type = 'SYSTEM' THEN 1000 ELSE -1000 END, balance FROM changed
+					""").params(LedgerService.CASH_ACCOUNT, accountId, id).update();
+		});
 	}
 
 	private static Money pesos(String amount) {

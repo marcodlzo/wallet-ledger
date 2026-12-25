@@ -22,7 +22,8 @@ public class LedgerService {
 	/** The first of the {@link CashAccounts}, and the only one before they were split. */
 	public static final UUID CASH_ACCOUNT = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
-	private static final Duration REVERSAL_PERIOD = Duration.ofHours(24);
+	/** Short, so that the customer is probably still at the counter and notices when money is taken back. */
+	private static final Duration REVERSAL_PERIOD = Duration.ofMinutes(15);
 
 	private final AccountRepository accounts;
 

@@ -102,14 +102,15 @@ class CashInApiTest {
 	}
 
 	@Test
-	void cannotReverseACashInAfterADay() {
+	void cannotReverseACashInAfter15Minutes() {
 		UUID ana = this.wallet.openAccount("Counter Ana");
 
-		MvcTestResult reversal = this.wallet.reverseCashIn(newKey(), insertCashInFrom("25 hours", ana, this.wallet.agentId()));
+		MvcTestResult reversal = this.wallet.reverseCashIn(newKey(), insertCashInFrom("16 minutes", ana, this.wallet.agentId()));
 
 		assertThat(reversal).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
 		assertThat(read(reversal, "$.title")).isEqualTo("Too late to reverse");
-		assertThat(this.wallet.reverseCashIn(newKey(), insertCashInFrom("23 hours", ana, this.wallet.agentId())))
+		assertThat(read(reversal, "$.detail")).isEqualTo("A cash-in can only be reversed in the first 15 minutes");
+		assertThat(this.wallet.reverseCashIn(newKey(), insertCashInFrom("14 minutes", ana, this.wallet.agentId())))
 			.hasStatus(HttpStatus.CREATED);
 	}
 
@@ -118,9 +119,9 @@ class CashInApiTest {
 		UUID ana = this.wallet.openAccount("Counter Ana");
 		// Not the agent of the other tests, whose many newer entries would push these off the list.
 		UUID agent = this.wallet.userId("Counter Old Agent");
-		UUID late = insertCashInFrom("25 hours", ana, agent);
-		UUID inTime = insertCashInFrom("23 hours", ana, agent);
-		UUID reversed = insertCashInFrom("22 hours", ana, agent);
+		UUID late = insertCashInFrom("16 minutes", ana, agent);
+		UUID inTime = insertCashInFrom("14 minutes", ana, agent);
+		UUID reversed = insertCashInFrom("13 minutes", ana, agent);
 		this.ledger.reverseCashIn(agent, newKey(), reversed);
 
 		assertThat(this.counter.entries(agent, null).items()).extracting("transactionId", "reversible")
