@@ -34,7 +34,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Forged or expired tokens | Tokens are signed, and expire after 30 minutes. | `AccessTokenTest` |
 | Injected scripts that steal a token | Names are shown as text, and the browser only runs scripts from this app. | `WebAppTest`, `WebPageTest` |
 | A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text, also after a semicolon, where some spreadsheets start a new cell. | `CsvTest`, `StatementApiTest` |
-| A cash-in for the wrong amount or person | The agent can take it back for 24 hours, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
+| A cash-in for the wrong amount or person | The agent can take it back for 15 minutes, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
 | A request for money that is paid twice, or after it was cancelled | The request is closed in the same database transaction as the transfer. Only an open request can be paid. | `MoneyRequestApiTest`, `WebAppTest` |
 | Someone who floods people with requests for money | A user can send 20 requests a day, and 5 to the same person. | `MoneyRequestApiTest`, `WebAppTest` |
 | Seeing or answering a request between other people | Only the person who was asked can pay or decline, and only the person who asked can cancel. | `MoneyRequestApiTest` |
@@ -262,7 +262,7 @@ Business errors use the RFC 9457 problem format:
 | 403 | Something only agents can do |
 | 404 | The account, cash-in or request for money does not exist or belongs to someone else, or no account uses the mobile number |
 | 409 | The mobile number is already registered, the cash-in was already reversed, or the request for money is no longer open |
-| 422 | Insufficient funds, the daily limit, more than 100 accounts, a reversal after 24 hours, a cash-out code that is not accepted, a wrong current password, or a key that was already used for a different request |
+| 422 | Insufficient funds, the daily limit, more than 100 accounts, a reversal after 15 minutes, a cash-out code that is not accepted, a wrong current password, or a key that was already used for a different request |
 | 429 | Too many login attempts, wrong current passwords, recipient lookups, requests for money, new cash-out codes or wrong cash-out codes. `Retry-After` says how many seconds to wait. |
 
 ## Design choices
@@ -293,7 +293,7 @@ Business errors use the RFC 9457 problem format:
 
 - Anyone can still use up the 5 attempts of a mobile number on devices that never logged in to it. The owner then has to wait until 15 minutes after the first attempt, or use a device that did.
 - A device disappears from the list on the Security page when its login expires, after 30 minutes. From then on, it is only forgotten by changing the password, or when it was not used for 90 days.
-- For 24 hours, an agent can also take back a correct cash-in without the consent of the customer, if the money is still there. The customer then sees "Cash-in taken back" in their entries.
+- For 15 minutes, an agent can also take back a correct cash-in without the consent of the customer, if the money is still there. The time is short so that the customer is probably still at the counter. They then see "Cash-in taken back" in their entries.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
 - The counters in the metrics start at zero after a restart, and each server has its own. Prometheus handles both, but for exact numbers, ask the ledger.
 - Registration has no limit. A script can open many wallets, and each one can look up more mobile numbers.

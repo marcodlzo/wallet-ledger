@@ -123,7 +123,7 @@ export function showCounter(app, profile, navigation) {
     startPayment(desk, {
       title: 'Cash in for a customer',
       verb: 'Cash in',
-      warning: 'Make sure the name matches. You can take a cash-in back for 24 hours, '
+      warning: 'Make sure the name matches. You can take a cash-in back for 15 minutes, '
         + 'but only while the customer still has the money.',
       check: () => ({}),
       post: ({ accountId, amount }, key) => cashIn({ accountId, amount }, key),
