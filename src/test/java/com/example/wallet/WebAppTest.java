@@ -1918,6 +1918,45 @@ class WebAppTest {
 		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
 	}
 
+	@Test
+	void aFailureFurtherDownThePageIsShown() {
+		UUID account = this.wallet.openAccount("Far Down");
+		for (int i = 0; i < 23; i++) {
+			this.wallet.cashIn(WalletApi.newKey(), account, "1.00");
+		}
+		this.page.setViewportSize(390, 640);
+		logInAs("Far Down");
+		assertThat(entries()).hasCount(20);
+		this.page.route("**/entries?*", Route::abort);
+		Locator notice = this.page.getByRole(AriaRole.ALERT);
+		button("Show older entries").scrollIntoViewIfNeeded();
+
+		// Nobody asked for this refresh, so it must not move the page under the finger of the person.
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+		assertThat(notice).containsText("Can’t reach the server");
+		assertThat(notice).not().isInViewport();
+
+		button("Show older entries").click();
+		assertThat(notice).isInViewport();
+	}
+
+	@Test
+	void aDeviceThatCouldNotBeLoggedOutIsMentionedInView() {
+		this.wallet.openAccount("Far Phone");
+		this.wallet.tokenOf("Far Phone");
+		this.page.setViewportSize(390, 640);
+		logInAs("Far Phone");
+		button("Security").click();
+		this.page.route("**/api/sessions/*", (route) -> route.fulfill(new Route.FulfillOptions().setStatus(404)
+			.setContentType("application/json")
+			.setBody("{\"detail\":\"This device is already logged out\"}")));
+
+		button("Log out Unknown device").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("This device is already logged out");
+		assertThat(this.page.getByRole(AriaRole.ALERT)).isInViewport();
+	}
+
 	private void logInAs(String person) {
 		logIn(this.wallet.mobileNumberOf(person), WalletApi.PASSWORD);
 	}

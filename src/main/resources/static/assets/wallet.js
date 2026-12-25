@@ -4,7 +4,7 @@ import {
 } from './api.js';
 import { startAsking } from './ask.js';
 import { startCashOut } from './cash-out.js';
-import { onAction, render, show, showNotice, whileBusy } from './dom.js';
+import { onAction, render, revealNotice, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
@@ -98,11 +98,17 @@ export async function showWallet(app, profile, navigation) {
     }
   }
 
+  /** For the buttons and the filter in the list, which can be far below the notice. */
+  async function loadFromList(work) {
+    await load(work);
+    revealNotice(view);
+  }
+
   const refreshAll = () => Promise.all([refreshBalance(), refreshEntries(), refreshRequests()]);
   const refresh = () => load(refreshAll);
 
   /** Also loads everything again after a refusal, because then the other person was faster. */
-  const endRequest = (end) => load(async () => {
+  const endRequest = (end) => loadFromList(async () => {
     try {
       await end();
     } finally {
@@ -141,7 +147,7 @@ export async function showWallet(app, profile, navigation) {
     // The rows on the page are still those of the old filter, so nothing can be added to them.
     oldest = undefined;
     older.hidden = true;
-    load(refreshEntries);
+    loadFromList(refreshEntries);
   });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
@@ -149,8 +155,8 @@ export async function showWallet(app, profile, navigation) {
     desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, { onSent: refresh, onClose: clearDesk }));
   onAction(view, 'cash-out', () => startCashOut(desk, account.id, { checkAmount, onClose: clearDesk }));
   onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
-  onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, refresh));
-  onAction(view, 'older', () => whileBusy(older, () => load(loadOlderEntries)));
+  onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, () => loadFromList(refreshAll)));
+  onAction(view, 'older', () => whileBusy(older, () => loadFromList(loadOlderEntries)));
   onAction(view, 'send', () => startPayment(desk, {
     title: 'Send money',
     verb: 'Send',

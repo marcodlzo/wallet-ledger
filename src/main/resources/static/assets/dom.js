@@ -80,6 +80,14 @@ export function showNotice(view, message) {
   notice.hidden = !message;
 }
 
+/**
+ * Scrolls to the notice if there is one. Only for something that the person did further down the
+ * page: when the page does something by itself, it must not move under their finger.
+ */
+export function revealNotice(view) {
+  view.querySelector('.notice').scrollIntoView({ block: 'nearest' });
+}
+
 /** Takes messages by field name, and moves to the first field that has one. */
 export function showFieldErrors(form, errors) {
   const inputs = [...form.querySelectorAll('input')];
