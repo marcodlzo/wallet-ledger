@@ -55,6 +55,10 @@ export function startPayment(slot, payment, typed = {}) {
       return;
     }
     const recipient = await lookUpRecipient(mobileNumber);
+    // The person left while the server was looking.
+    if (!view.isConnected) {
+      return;
+    }
     const note = noteInput.value.trim();
     review(slot, payment, { mobileNumber, amount, note, recipient }, {
       mobileNumber: numberInput.value,

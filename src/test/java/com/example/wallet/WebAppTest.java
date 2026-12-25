@@ -344,6 +344,111 @@ class WebAppTest {
 	}
 
 	@Test
+	void aSlowReviewDoesNotReplaceWhatThePersonOpenedNext() {
+		this.wallet.openAccountWith("Changed Mind", "500.00");
+		this.wallet.openAccount("Friend");
+		logInAs("Changed Mind");
+		Runnable answer = holdTheAnswerFrom("**/api/recipient-lookups", () -> {
+			button("Send money").click();
+			enterPayment("Friend", "200");
+		});
+
+		button("Cancel").click();
+		button("Statement").click();
+		answer.run();
+
+		assertThat(heading("Download a statement")).isVisible();
+	}
+
+	@Test
+	void aSlowReviewDoesNotAppearAfterTheAgentClearedTheForm() {
+		this.wallet.openAccount("Walked Away");
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		assertThat(heading("Counter")).isVisible();
+		Runnable answer = holdTheAnswerFrom("**/api/recipient-lookups", () -> enterPayment("Walked Away", "200"));
+
+		button("Clear").click();
+		answer.run();
+
+		assertThat(heading("Cash in for a customer")).isVisible();
+	}
+
+	@Test
+	void aCodeOnItsWayIsAlwaysShown() {
+		this.wallet.openAccountWith("Code Waiter", "1000.00");
+		logInAs("Code Waiter");
+		Runnable answer = holdTheAnswerFrom("**/api/cash-out-codes", () -> {
+			button("Cash out").click();
+			field("Amount").fill("400");
+			button("Get a code").click();
+		});
+
+		assertThat(button("Cancel")).isDisabled();
+		button("Statement").click();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Wait for the answer");
+		answer.run();
+
+		assertThat(this.page.locator(".cash-code")).isVisible();
+		button("Statement").click();
+		assertThat(heading("Download a statement")).isVisible();
+	}
+
+	@Test
+	void aSlowCancellationDoesNotReplaceWhatThePersonOpenedNext() {
+		this.wallet.openAccountWith("Cancel Waiter", "1000.00");
+		logInAs("Cancel Waiter");
+		button("Cash out").click();
+		field("Amount").fill("400");
+		button("Get a code").click();
+		assertThat(this.page.locator(".cash-code")).isVisible();
+		Runnable answer = holdTheAnswerFrom("**/api/cash-out-codes", () -> button("Cancel this code").click());
+
+		button("Done").click();
+		button("Statement").click();
+		answer.run();
+
+		assertThat(heading("Download a statement")).isVisible();
+	}
+
+	@Test
+	void theCashOutFormCanBeLeftAfterALostReply() {
+		this.wallet.openAccountWith("Code Offline", "1000.00");
+		logInAs("Code Offline");
+		this.page.route("**/api/cash-out-codes", Route::abort);
+		button("Cash out").click();
+		field("Amount").fill("400");
+		button("Get a code").click();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Can’t reach the server");
+
+		button("Cancel").click();
+
+		assertThat(button("Send money")).isVisible();
+	}
+
+	@Test
+	void noCodeIsMadeAfterCancellingDuringTheCheck() {
+		this.wallet.openAccountWith("Code Quitter", "1000.00");
+		logInAs("Code Quitter");
+		AtomicInteger codes = new AtomicInteger();
+		this.page.onRequest((request) -> {
+			if (request.url().endsWith("/api/cash-out-codes")) {
+				codes.incrementAndGet();
+			}
+		});
+		Runnable answer = holdTheAnswerFrom("**/api/transfer-limit", () -> {
+			button("Cash out").click();
+			field("Amount").fill("400");
+			button("Get a code").click();
+		});
+
+		button("Cancel").click();
+		answer.run();
+
+		assertThat(button("Send money")).isVisible();
+		assertThat(codes).hasValue(0);
+	}
+
+	@Test
 	void aCashOutWithALostReplyIsPaidOutOnce() {
 		UUID account = this.wallet.openAccountWith("Cash Retry", "1000.00");
 		String code = WalletApi.read(this.wallet.cashOutCodeAs("Cash Retry", account, "400.00"), "$.code");
@@ -1201,8 +1306,7 @@ class WebAppTest {
 	}
 
 	/**
-	 * Opens the page without a connection, then tries again when there is one. The server answers,
-	 * but the first answer from this URL is held back.
+	 * Opens the page without a connection, then tries again when there is one.
 	 *
 	 * @return lets the browser have that answer
 	 */
@@ -1211,6 +1315,16 @@ class WebAppTest {
 		this.page.reload();
 		assertThat(heading("Can’t reach the server")).isVisible();
 		this.page.unroute("**/api/me");
+		return holdTheAnswerFrom(url, () -> button("Try again").click());
+	}
+
+	/**
+	 * The server answers, but the first answer from this URL is held back.
+	 *
+	 * @param action makes the browser ask
+	 * @return lets the browser have that answer
+	 */
+	private Runnable holdTheAnswerFrom(String url, Runnable action) {
 		List<Runnable> answers = new ArrayList<>();
 		this.page.route(url, (route) -> {
 			if (answers.isEmpty()) {
@@ -1221,7 +1335,7 @@ class WebAppTest {
 				route.resume();
 			}
 		});
-		button("Try again").click();
+		action.run();
 		this.page.waitForCondition(() -> !answers.isEmpty());
 		return () -> {
 			this.page.waitForResponse(url, answers.getFirst()::run);
