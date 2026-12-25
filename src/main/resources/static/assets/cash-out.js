@@ -1,5 +1,5 @@
 import { cancelCashOutCode, createCashOutCode, getCashOutCodeStatus } from './api.js';
-import { onAction, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
+import { hold, onAction, release, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import { onSubmit } from './form.js';
 import { AMOUNT_ERROR, parseAmount, showPesos, showTime } from './format.js';
 
@@ -12,16 +12,33 @@ const CHECK_EVERY_MS = 3000;
  */
 export function startCashOut(slot, accountId, { checkAmount, onClose }) {
   const view = render('cash-out-form');
-  onAction(view, 'close', onClose);
+  const cancel = view.querySelector('[data-action="close"]');
+  cancel.addEventListener('click', onClose);
+
+  /** The code works as soon as it exists, so the customer can't leave until they see it. */
+  async function createCode(amount) {
+    cancel.disabled = true;
+    hold(view);
+    try {
+      return await createCashOutCode(accountId, amount);
+    } finally {
+      release(view);
+      cancel.disabled = false;
+    }
+  }
+
   onSubmit(view, {
     check: ({ amount }) => ({ amount: parseAmount(amount) ? null : AMOUNT_ERROR }),
     async send(values) {
       const amount = parseAmount(values.amount);
       const problem = await checkAmount(amount);
+      if (!view.isConnected) {
+        return;
+      }
       if (problem) {
         showFieldErrors(view, { amount: problem });
       } else {
-        showCode(slot, await createCashOutCode(accountId, amount), onClose);
+        showCode(slot, await createCode(amount), onClose);
       }
     },
     onRefused: (error) => showNotice(view, error.message),
@@ -36,11 +53,17 @@ function showCode(slot, { id, code, amount, expiresAt }, onClose) {
   });
   onAction(view, 'close', onClose);
   onAction(view, 'cancel', (event) => whileBusy(event.currentTarget, async () => {
+    hold(view);
     try {
       await cancelCashOutCode();
-      onClose();
     } catch {
       showNotice(view, 'The code may still work. Check your connection, then cancel it again.');
+      return;
+    } finally {
+      release(view);
+    }
+    if (view.isConnected) {
+      onClose();
     }
   }));
   show(slot, view);  watch(view, id, {
