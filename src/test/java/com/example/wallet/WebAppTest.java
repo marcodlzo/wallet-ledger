@@ -1298,6 +1298,18 @@ class WebAppTest {
 		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
 	}
 
+	@Test
+	void theCashDrawerFitsASmallPhone() {
+		this.page.route("**/api/counter/today", (route) -> route.fulfill(new Route.FulfillOptions()
+			.setContentType("application/json")
+			.setBody("{\"received\":\"1234567.89\",\"paidOut\":\"1000000.00\",\"change\":\"234567.89\"}")));
+		this.page.setViewportSize(320, 640);
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		assertThat(this.page.locator(".drawer dd").first()).hasText("1,234,567.89");
+
+		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
+	}
+
 	private void logInAs(String person) {
 		logIn(this.wallet.mobileNumberOf(person), WalletApi.PASSWORD);
 	}
