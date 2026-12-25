@@ -104,13 +104,15 @@ public class LedgerService {
 	}
 
 	/**
+	 * @param consent part of what the idempotency key stands for, so one key can't pay out two codes
 	 * @param useCode uses up the consent of the customer, or throws. It runs in the same
 	 * transaction, so a refused cash-out does not use it up.
 	 */
 	@Transactional
 	public Receipt cashOut(UUID agentId, String idempotencyKey, UUID customerId, UUID accountId, Money amount,
-			Runnable useCode) {
-		return post(Posting.cashOut(agentId, idempotencyKey, customerId, accountId, amount), (source, target, now) -> {
+			Consent consent, Runnable useCode) {
+		Posting cashOut = Posting.cashOut(agentId, idempotencyKey, customerId, accountId, amount, consent);
+		return post(cashOut, (source, target, now) -> {
 			useCode.run();
 			requireFunds(source, amount);
 			this.dailyLimit.check(customerId, amount, now);
@@ -151,7 +153,7 @@ public class LedgerService {
 		LedgerTransaction original = this.transactions
 			.findByRequestedByAndIdempotencyKey(posting.requestedBy(), posting.idempotencyKey())
 			.orElseThrow(() -> new AlreadyReversedException(posting.reverses()));
-		if (!original.wasCreatedBy(posting.fingerprint())) {
+		if (!posting.isRetryOf(original)) {
 			throw new IdempotencyKeyReusedException();
 		}
 		return original.toReceipt();

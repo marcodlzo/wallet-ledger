@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.example.wallet.account.Account;
 import com.example.wallet.account.AccountService;
+import com.example.wallet.ledger.Consent;
 import com.example.wallet.ledger.InsufficientFundsException;
 import com.example.wallet.ledger.LedgerService;
 import com.example.wallet.ledger.Receipt;
@@ -103,7 +104,7 @@ class CashOutService {
 			.orElseThrow(CodeNotAcceptedException::new);
 		AtomicBoolean used = new AtomicBoolean();
 		Receipt receipt = this.ledger.cashOut(agentId, idempotencyKey, customer.getId(), consent.getAccountId(),
-				consent.getAmount(), () -> {
+				consent.getAmount(), new Consent(consent.getId(), consent.getCreatedAt()), () -> {
 					use(consent, customer.getId());
 					used.set(true);
 				});

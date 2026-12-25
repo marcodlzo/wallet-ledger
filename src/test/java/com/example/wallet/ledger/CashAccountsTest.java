@@ -4,6 +4,7 @@ import static com.example.wallet.WalletApi.newKey;
 import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -42,13 +43,15 @@ class CashAccountsTest {
 	void aRetryIsRecognizedWhicheverAccountItPicks() {
 		UUID agent = UUID.randomUUID();
 		UUID ana = UUID.randomUUID();
+		Consent consent = new Consent(UUID.randomUUID(), Instant.now());
 
 		assertThat(IntStream.range(0, OFTEN)
 			.mapToObj((i) -> Posting.cashIn(agent, "key", ana, new Money(1_000)).fingerprint()))
 			.containsOnly("CASH_IN:00000000-0000-0000-0000-000000000001:" + ana + ":1000");
 		assertThat(IntStream.range(0, OFTEN)
-			.mapToObj((i) -> Posting.cashOut(agent, "key", UUID.randomUUID(), ana, new Money(1_000)).fingerprint()))
-			.containsOnly("CASH_OUT:" + ana + ":00000000-0000-0000-0000-000000000001:1000");
+			.mapToObj((i) -> Posting.cashOut(agent, "key", UUID.randomUUID(), ana, new Money(1_000), consent)
+				.fingerprint()))
+			.containsOnly("CASH_OUT:" + ana + ":00000000-0000-0000-0000-000000000001:1000:" + consent.id());
 	}
 
 	@Test
