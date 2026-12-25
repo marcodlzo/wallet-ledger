@@ -29,16 +29,25 @@ class DailyLimit {
 		this.daily = Money.ofPesos(limits.dailyTransfer());
 	}
 
-	/**
-	 * Call this inside the transaction of the transfer or cash-out, after inserting it. The lock makes
-	 * transfers from different accounts of one user queue, so each sees the one before it.
-	 */
-	void check(UUID userId, Money amount, Instant now) {
-		this.users.lock(userId);
-		Money left = leftOnDayOf(userId, now);
+	/** Call this inside the transaction of the transfer, after inserting it. */
+	void checkTransfer(UUID userId, Money amount, Instant now) {
+		Money left = lockAndGetLeft(userId, now);
 		if (left.centavos() < 0) {
 			throw new DailyLimitExceededException(this.daily, notNegative(left.plus(amount)));
 		}
+	}
+
+	/** Call this inside the transaction of the cash-out, after inserting it. The agent sees the refusal. */
+	void checkCashOut(UUID customerId, Instant now) {
+		if (lockAndGetLeft(customerId, now).centavos() < 0) {
+			throw new DailyLimitExceededException();
+		}
+	}
+
+	/** The lock makes payments from different accounts of one user queue, so each sees the one before it. */
+	private Money lockAndGetLeft(UUID userId, Instant now) {
+		this.users.lock(userId);
+		return leftOnDayOf(userId, now);
 	}
 
 	Status statusOf(UUID userId, Instant now) {

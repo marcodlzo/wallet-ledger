@@ -78,7 +78,7 @@ public class LedgerService {
 			requireCustomer(target);
 			closeRequest.run();
 			requireFunds(source, posting.amount());
-			this.dailyLimit.check(posting.requestedBy(), posting.amount(), now);
+			this.dailyLimit.checkTransfer(posting.requestedBy(), posting.amount(), now);
 		});
 	}
 
@@ -115,7 +115,7 @@ public class LedgerService {
 		return post(cashOut, (source, target, now) -> {
 			useCode.run();
 			requireFunds(source, amount);
-			this.dailyLimit.check(customerId, amount, now);
+			this.dailyLimit.checkCashOut(customerId, now);
 		});
 	}
 
