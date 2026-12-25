@@ -93,6 +93,18 @@ class LedgerApiTest {
 	}
 
 	@Test
+	void nobodyCanSendMoneyToInternalAccounts() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+
+		for (UUID internal : CashAccounts.ALL) {
+			assertThat(this.wallet.transfer(newKey(), ana, internal, "10.00")).hasStatus(HttpStatus.NOT_FOUND);
+			assertThat(this.wallet.cashIn(newKey(), internal, "10.00")).hasStatus(HttpStatus.NOT_FOUND);
+		}
+
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("100.00");
+	}
+
+	@Test
 	void retryingWithTheSameKeyMovesMoneyOnce() {
 		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
 		UUID ben = this.wallet.openAccount("Ben");
