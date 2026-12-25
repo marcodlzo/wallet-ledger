@@ -1528,6 +1528,67 @@ class WebAppTest {
 	}
 
 	@Test
+	void aRecentRecipientCanBeAskedForMoney() {
+		UUID account = this.wallet.openAccountWith("Regular Asker", "100.00");
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Housemate"), "10.00");
+		logInAs("Regular Asker");
+		button("Ask for money").click();
+
+		recentRecipient("Ho•••", "Housemate").click();
+
+		assertThat(field("Mobile number")).hasValue(local(this.wallet.mobileNumberOf("Housemate")));
+		assertThat(field("Amount")).isFocused();
+		field("Amount").fill("25");
+		sendRequest().click();
+		assertThat(this.page.getByText("You asked Ho••• for ₱25.00.")).isVisible();
+	}
+
+	/** The server may have the first request, so "try again" must send the same one. */
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void aRecentRecipientDoesNotChangeARequestWithAnUnknownResult(boolean listIsLate) {
+		String person = listIsLate ? "Late List" : "Early List";
+		UUID account = this.wallet.openAccountWith(person, "100.00");
+		this.wallet.openAccount("Asked First");
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Housemate"), "10.00");
+		loseTheFirstReplyTo(REQUESTS);
+		logInAs(person);
+		Runnable answer = holdTheAnswerFrom("**/api/recent-recipients", () -> button("Ask for money").click());
+		if (!listIsLate) {
+			answer.run();
+		}
+		askForMoney("Asked First", "50", "");
+		assertThat(button("Try again")).isVisible();
+		if (listIsLate) {
+			answer.run();
+		}
+
+		recentRecipient("Ho•••", "Housemate").click();
+
+		assertThat(field("Mobile number")).hasValue(local(this.wallet.mobileNumberOf("Asked First")));
+		button("Try again").click();
+		assertThat(this.page.getByText("You asked As••• F. for ₱50.00.")).isVisible();
+		button("Done").click();
+		assertThat(requests()).hasCount(1);
+		assertThat(requests().first()).containsText("You asked As••• F. for ₱50.00");
+	}
+
+	@Test
+	void withoutRecentRecipientsTheAskFormStillWorks() {
+		this.wallet.openAccount("Lonely Asker");
+		this.wallet.openAccount("Quiet Friend");
+		this.page.route("**/api/recent-recipients", Route::abort);
+		logInAs("Lonely Asker");
+		button("Ask for money").click();
+
+		assertThat(this.page.locator(".recent")).isHidden();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).isHidden();
+		askForMoney("Quiet Friend", "5", "");
+
+		assertThat(this.page.getByText("You asked Qu••• F. for ₱5.00.")).isVisible();
+	}
+
+	@Test
 	void refusesToSendMoreThanTheBalance() {
 		this.wallet.openAccountWith("Low Balance", "100.00");
 		this.wallet.openAccount("Friend");
@@ -2416,6 +2477,10 @@ class WebAppTest {
 			this.page.waitForResponse(url, answers.getFirst()::run);
 			this.page.waitForTimeout(200);
 		};
+	}
+
+	private Locator recentRecipient(String maskedName, String person) {
+		return button(maskedName + " " + local(this.wallet.mobileNumberOf(person)));
 	}
 
 	/** The line in the wallet about a code that still works. */
