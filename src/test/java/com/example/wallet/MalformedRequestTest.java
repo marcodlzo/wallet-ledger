@@ -73,11 +73,25 @@ class MalformedRequestTest {
 		assertThat(output).doesNotContain("ERROR");
 	}
 
+	/** Tomcat decodes the parameters only when a controller asks for one. */
+	@Test
+	void refusesABrokenEscapeInAParameter(CapturedOutput output) throws IOException {
+		UUID ana = this.wallet.openAccount("Malformed Ana");
+		String path = "/api/accounts/" + ana + "/entries?before=";
+
+		assertThat(getAs("Malformed Ana", path + "%30")).contains("\"title\":\"Bad Request\"");
+		assertThatIsBadRequest(getAs("Malformed Ana", path + "%zz"), output);
+	}
+
 	private static void assertThatIsBadRequest(String response, CapturedOutput output) {
 		assertThat(response).startsWith("HTTP/1.1 400")
 			.containsIgnoringCase("Content-Type: application/problem+json")
 			.contains("\"title\":\"Malformed request\"");
 		assertThat(output).doesNotContain("ERROR");
+	}
+
+	private String getAs(String person, String path) throws IOException {
+		return send("GET " + path + " HTTP/1.1\r\nAuthorization: Bearer " + this.wallet.tokenOf(person) + "\r\n", "");
 	}
 
 	private String post(String path, String headers, String json) throws IOException {
