@@ -68,19 +68,19 @@ class CashOutService {
 		this.newCodes = limits.cashOutCodes();
 	}
 
-	NewCode createCode(UUID userId, UUID accountId, Money amount) {
+	NewCode createCode(UUID userId, UUID sessionId, UUID accountId, Money amount) {
 		this.limiter.attempt("cash-out-codes:" + userId, this.newCodes, NEW_CODE_WINDOW);
-		return this.transaction.execute((status) -> replaceCode(userId, accountId, amount));
+		return this.transaction.execute((status) -> replaceCode(userId, sessionId, accountId, amount));
 	}
 
 	/** The balance is checked again when the cash is paid out. Checking it here saves a trip to the counter. */
-	private NewCode replaceCode(UUID userId, UUID accountId, Money amount) {
+	private NewCode replaceCode(UUID userId, UUID sessionId, UUID accountId, Money amount) {
 		Account account = this.accounts.getOwnedBy(userId, accountId);
 		if (!account.canPay(amount)) {
 			throw new InsufficientFundsException(accountId);
 		}
 		// Two requests at once would not see the code of each other, and both codes would work.
-		this.users.lock(userId);
+		this.users.lockWhileLoggedIn(userId, sessionId);
 		this.codes.expireAllOf(userId, Instant.now());
 		String code = "%06d".formatted(this.random.nextInt(1_000_000));
 		CashOutCode saved = this.codes

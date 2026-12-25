@@ -18,10 +18,13 @@ public class UserService {
 
 	private final UserRepository users;
 
+	private final SessionRepository sessions;
+
 	private final PasswordEncoder passwordEncoder;
 
-	UserService(UserRepository users, PasswordEncoder passwordEncoder) {
+	UserService(UserRepository users, SessionRepository sessions, PasswordEncoder passwordEncoder) {
 		this.users = users;
+		this.sessions = sessions;
 		this.passwordEncoder = passwordEncoder;
 	}
 
@@ -39,6 +42,18 @@ public class UserService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void lock(UUID userId) {
 		this.users.lock(userId);
+	}
+
+	/**
+	 * Like {@link #lock}, for what must not outlive the login it came from. The token was checked before
+	 * the wait for the lock, and the user may have ended the login meanwhile.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void lockWhileLoggedIn(UUID userId, UUID sessionId) {
+		this.users.lock(userId);
+		if (!this.sessions.existsById(sessionId)) {
+			throw new LoginEndedException();
+		}
 	}
 
 	public User get(UUID userId) {

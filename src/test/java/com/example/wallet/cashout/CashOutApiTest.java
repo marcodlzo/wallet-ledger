@@ -261,6 +261,32 @@ class CashOutApiTest {
 			.isEqualTo("USED");
 	}
 
+	/** The request passed the check of its token, and then waits while that login is ended. */
+	@Test
+	@Timeout(60)
+	void aRequestThatWaitsWhileItsLoginEndsGetsNoCode() throws Exception {
+		UUID account = this.wallet.openAccountWith("Payout Waiting", "1000.00");
+		UUID customer = this.wallet.userId("Payout Waiting");
+		String owner = logInAgain("Payout Waiting");
+		String session = firstSessionOf(owner);
+
+		CompletableFuture<MvcTestResult> request = this.transaction.execute((status) -> {
+			this.users.lock(customer);
+			CompletableFuture<MvcTestResult> started = CompletableFuture
+				.supplyAsync(() -> this.wallet.cashOutCodeAs("Payout Waiting", account, "100.00"));
+			waitUntilSomeoneIsBlockedByThisTransaction(this.jdbc);
+			assertThat(this.wallet.deleteWithToken(owner, "/api/sessions/" + session))
+				.hasStatus(HttpStatus.NO_CONTENT);
+			return started;
+		});
+
+		assertThat(request.get()).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(this.jdbc.sql("SELECT count(*) FROM cash_out_codes WHERE account_id = ?")
+			.param(account)
+			.query(Long.class)
+			.single()).isZero();
+	}
+
 	@Test
 	void theCustomerSeesWhatHappenedToTheirCode() {
 		UUID account = this.wallet.openAccountWith("Payout Watcher", "1000.00");
