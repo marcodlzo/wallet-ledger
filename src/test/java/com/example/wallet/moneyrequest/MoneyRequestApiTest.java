@@ -136,6 +136,50 @@ class MoneyRequestApiTest {
 		assertThat(listOf("Asked Flood", "toYou")).hasSize(5);
 	}
 
+	/** Otherwise someone whose last request had a lost reply would not know whether it was sent. */
+	@Test
+	void aRetryDoesNotCountAsAnotherRequest() {
+		UUID ana = this.wallet.openAccount("Request Fifth");
+		this.wallet.openAccount("Asked Fifth");
+		for (int i = 0; i < 4; i++) {
+			ask(ana, "Asked Fifth", "1.00", "");
+		}
+		String key = newKey();
+		MvcTestResult fifth = this.wallet.askForMoney(key, ana, "Asked Fifth", "1.00", "");
+
+		MvcTestResult retry = this.wallet.askForMoney(key, ana, "Asked Fifth", "1.00", "");
+		MvcTestResult different = this.wallet.askForMoney(key, ana, "Asked Fifth", "2.00", "");
+		MvcTestResult sixth = this.wallet.askForMoney(newKey(), ana, "Asked Fifth", "1.00", "");
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(read(retry, "$.id")).isEqualTo(read(fifth, "$.id"));
+		assertThat(different).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		assertThat(read(different, "$.title")).isEqualTo("Idempotency key reused");
+		assertThat(sixth).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
+	/** Otherwise one used key would be enough to try all mobile numbers. */
+	@Test
+	void aUsedKeyDoesNotTellWhichNumbersExist() {
+		UUID ana = this.wallet.openAccount("Request Prober");
+		this.wallet.openAccount("Asked Known");
+		this.wallet.openAccount("Asked Hidden");
+		String key = newKey();
+		this.wallet.askForMoney(key, ana, "Asked Known", "1.00", "");
+		String unknown = "{\"accountId\":\"%s\",\"mobileNumber\":\"%s\",\"amount\":\"1.00\"}".formatted(ana,
+				newMobileNumber());
+
+		assertThat(this.wallet.askForMoney(key, ana, "Asked Hidden", "1.00", ""))
+			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		for (int i = 0; i < 18; i++) {
+			assertThat(this.wallet.askForMoneyWithToken(this.wallet.tokenOf("Request Prober"), key, unknown))
+				.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		}
+
+		assertThat(this.wallet.askForMoneyWithToken(this.wallet.tokenOf("Request Prober"), key, unknown))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
 	@Test
 	void askingManyPeopleIsLimitedToo() {
 		UUID ana = this.wallet.openAccount("Request Spam");

@@ -61,13 +61,27 @@ class MoneyRequestService {
 
 	/**
 	 * The first limit stops someone from asking strangers until one of them pays, and the second
-	 * from filling the page of one person. Not a transaction, because a rollback would erase the count.
+	 * from filling the page of one person. A retry counts for neither, because it asks nobody again.
+	 * Not a transaction, because a rollback would erase the count.
 	 * @param accountId where the money should go
 	 * @param note shown to both people, or null
 	 */
 	RequestDetails ask(UUID userId, String idempotencyKey, UUID accountId, String mobileNumber, Money amount,
 			String note) {
+		Optional<MoneyRequest> first = this.requests.findByRequesterIdAndIdempotencyKey(userId, idempotencyKey);
+		if (first.isPresent()) {
+			User asked = this.users.get(first.get().getPayerId());
+			MoneyRequest retry = new MoneyRequest(userId, idempotencyKey, accountId, asked.getId(), amount, note,
+					LIFETIME);
+			if (asked.getMobileNumber().equals(mobileNumber) && first.get().asksForTheSameAs(retry)) {
+				return RequestDetails.from(first.get(), asked, Instant.now());
+			}
+		}
 		this.limiter.attempt("money-requests:" + userId, REQUESTS, REQUEST_WINDOW);
+		if (first.isPresent()) {
+			// Before looking up the number, so that a used key does not tell whether it exists.
+			throw new IdempotencyKeyReusedException();
+		}
 		this.accounts.getOwnedBy(userId, accountId);
 		User payer = findPayer(mobileNumber);
 		if (payer.getId().equals(userId)) {
@@ -126,7 +140,7 @@ class MoneyRequestService {
 			.orElseThrow(RecipientNotFoundException::new);
 	}
 
-	/** A retry after a lost reply gets the first request again. */
+	/** A retry that arrives while the first request is still being saved gets that one too. */
 	private MoneyRequest save(MoneyRequest request) {
 		try {
 			return this.requests.saveAndFlush(request);

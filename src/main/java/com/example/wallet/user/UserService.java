@@ -40,7 +40,7 @@ public class UserService {
 		this.users.lock(userId);
 	}
 
-	User get(UUID userId) {
+	public User get(UUID userId) {
 		return this.users.findById(userId).orElseThrow();
 	}
 
