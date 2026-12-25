@@ -24,6 +24,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Spending or viewing another user's money | Every request is checked against the owner of the account. | `LedgerApiTest`, `AccountApiTest` |
 | Users creating money for themselves | Only an agent can cash in, and nobody can become an agent through the API. | `LedgerApiTest` |
 | Guessed passwords | A mobile number has 5 attempts in 15 minutes, counted from the first one. All devices that never logged in to it share them. A device that did has 5 attempts of its own. | `UserApiTest`, `KnownDeviceApiTest` |
+| A password that is easy to guess | A new password must not be a very common one or contain the user's own mobile number. This also counts for the agent. | `UserApiTest`, `SessionApiTest`, `AgentSetupTest` |
 | A stranger who enters wrong passwords to lock the owner out | The stranger can't use up the attempts of the owner's own devices. | `KnownDeviceApiTest`, `WebAppTest` |
 | Someone who tries to get in unnoticed | The Security page lists the last logins and wrong passwords, with the kind of device and whether it is new. | `LoginActivityApiTest`, `WebAppTest` |
 | Cash collected with a code from a stolen login | Changing the password or logging out a device also ends the open cash-out code, in the same database transaction. | `CashOutApiTest` |
@@ -255,7 +256,7 @@ Business errors use the RFC 9457 problem format:
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Invalid input, a missing idempotency key, a transfer to the same account, or a request to yourself |
+| 400 | Invalid input, a password that is easy to guess, a missing idempotency key, a transfer to the same account, or a request to yourself |
 | 401 | Missing, invalid or expired token, or a failed login |
 | 403 | Something only agents can do |
 | 404 | The account, cash-in or request for money does not exist or belongs to someone else, or no account uses the mobile number |

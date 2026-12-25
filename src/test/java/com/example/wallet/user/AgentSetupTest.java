@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 
+import java.util.List;
+
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
 import com.example.wallet.user.AgentSetup.AgentProperties;
@@ -68,6 +70,18 @@ class AgentSetupTest {
 		assertThatIllegalStateException().isThrownBy(() -> start(newMobileNumber(), password))
 			.withMessageContaining("wallet.agent.password")
 			.withMessageNotContaining(password);
+	}
+
+	@Test
+	void refusesAPasswordThatIsEasyToGuess() {
+		String mobileNumber = newMobileNumber();
+
+		for (String weak : List.of("AdminAdmin123", "0" + mobileNumber.substring(3) + "!")) {
+			assertThatIllegalStateException().isThrownBy(() -> start(mobileNumber, weak))
+				.withMessageContaining("wallet.agent.password")
+				.withMessageNotContaining(weak);
+		}
+		assertThat(this.users.findByMobileNumber(mobileNumber)).isEmpty();
 	}
 
 	/** The agent may have changed it through the API, so the configured one must not come back. */
