@@ -12,6 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccountService {
 
+	/** Far more than anyone needs. Without it, one login could fill the database, and the list of accounts. */
+	private static final int MOST_ACCOUNTS = 100;
+
 	private static final int LOOKUPS = 30;
 
 	private static final Duration LOOKUP_WINDOW = Duration.ofMinutes(10);
@@ -28,8 +31,13 @@ public class AccountService {
 		this.limiter = limiter;
 	}
 
+	/** The lock makes one user's requests queue, so two at once can't both open the last account. */
 	@Transactional
 	public Account open(UUID ownerId) {
+		this.users.lock(ownerId);
+		if (this.accounts.countByOwnerId(ownerId) >= MOST_ACCOUNTS) {
+			throw new TooManyAccountsException(MOST_ACCOUNTS);
+		}
 		return this.accounts.save(new Account(ownerId));
 	}
 
