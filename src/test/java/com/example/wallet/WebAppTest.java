@@ -1847,6 +1847,47 @@ class WebAppTest {
 		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
 	}
 
+	/** A phone at 200% zoom has half the width, and a phone with large text has twice the font size. */
+	@ParameterizedTest
+	@CsvSource({ "195, 400, 16", "390, 800, 32", "320, 640, 32" })
+	void everythingCanBeReadWithLargeText(int width, int height, int fontSize) {
+		String person = "Maximiliana Zoom" + width;
+		String friend = "Bartholomew Zoom" + width;
+		UUID account = this.wallet.openAccountWith(person, "1234567.89");
+		UUID friendsAccount = this.wallet.openAccount(friend);
+		this.wallet.transferWithNote(WalletApi.newKey(), account, friendsAccount, "1234.50", "x".repeat(100));
+		this.wallet.askForMoney(WalletApi.newKey(), account, friend, "1234567.89", "Merienda");
+		this.wallet.askForMoney(WalletApi.newKey(), friendsAccount, person, "1234567.89", "Merienda");
+		this.page.setViewportSize(width, height);
+		this.page.evaluate("(size) => { document.documentElement.style.fontSize = `${size}px`; }", fontSize);
+		assertFitsTheWidth(width);
+		logInAs(person);
+
+		assertThat(requests()).hasCount(2);
+		assertThat(entries()).hasCount(2);
+		assertIsReadable(heading(person), fontSize);
+		assertIsReadable(requests().first().locator("div").first(), fontSize);
+		assertIsReadable(entries().first().locator(".entry-details"), fontSize);
+		assertFitsTheWidth(width);
+
+		entries().first().getByRole(AriaRole.BUTTON).click();
+		assertIsReadable(this.page.locator(".slip-amount"), fontSize);
+		assertFitsTheWidth(width);
+
+		button("Security").click();
+		assertThat(this.page.locator(".devices li").first()).isVisible();
+		assertIsReadable(heading("Security"), fontSize);
+		assertIsReadable(this.page.locator(".devices li div").first(), fontSize);
+		assertFitsTheWidth(width);
+		button("Back to wallet").click();
+		button("Log out").click();
+
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		assertThat(entries().first()).isVisible();
+		assertIsReadable(heading("Counter"), fontSize);
+		assertFitsTheWidth(width);
+	}
+
 	@Test
 	void theCashDrawerFitsASmallPhone() {
 		this.page.route("**/api/counter/{today,days/*}", (route) -> route.fulfill(new Route.FulfillOptions()
@@ -2014,6 +2055,15 @@ class WebAppTest {
 
 	private Locator heading(String name) {
 		return this.page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName(name).setExact(true));
+	}
+
+	private void assertFitsTheWidth(int width) {
+		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(width);
+	}
+
+	/** At least a few letters fit on a line. */
+	private static void assertIsReadable(Locator text, int fontSize) {
+		assertThat(text.boundingBox().width).isGreaterThan(6 * fontSize);
 	}
 
 	private Locator balance() {

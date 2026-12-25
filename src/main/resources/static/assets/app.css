@@ -243,6 +243,8 @@ label {
 
 .label-row {
   display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
   align-items: baseline;
   justify-content: space-between;
 }
@@ -350,9 +352,10 @@ button {
 .primary,
 .secondary {
   min-height: 3rem;
-  padding: 0.7rem 1.4rem;
+  padding: 0.7rem min(1.4rem, 8.2%);
   border-radius: 0.4rem;
   font-weight: 650;
+  overflow-wrap: anywhere;
   transition: background-color 120ms, transform 120ms;
 }
 
@@ -417,18 +420,21 @@ tbody tr[tabindex="-1"]:focus-visible {
 
 /* Left page */
 
+/* With large text there is no room for two things next to each other, so these rows wrap. */
 .holder,
 .entries-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.5rem 1rem;
 }
 
 .filter {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.6rem;
+  gap: 0.3rem 0.6rem;
   margin-top: 1rem;
 }
 
@@ -440,23 +446,21 @@ tbody tr[tabindex="-1"]:focus-visible {
 
 .filter select {
   width: auto;
+  max-width: 100%;
   padding: 0.35rem 2.2rem 0.35rem 0.6rem;
   background-position-x: right 0.6rem;
   font-size: 0.95rem;
 }
 
-.holder > div {
+.holder > :first-child {
+  flex: 1 1 6.5rem;
   min-width: 0;
-}
-
-.holder > .link,
-.header-actions {
-  flex: none;
 }
 
 .header-actions {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0 1rem;
 }
 
 .section-title {
@@ -495,7 +499,7 @@ tbody tr[tabindex="-1"]:focus-visible {
 
 .balance-amount {
   position: relative;
-  font-size: clamp(2.5rem, 13cqi, 4rem);
+  font-size: clamp(min(2.5rem, 14.3cqi), 13cqi, 4rem);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -504,7 +508,7 @@ tbody tr[tabindex="-1"]:focus-visible {
 }
 
 .balance-amount.is-long {
-  font-size: clamp(1.5rem, 9.5cqi, 3rem);
+  font-size: clamp(1rem, 9.5cqi, 3rem);
 }
 
 .slip {
@@ -522,7 +526,7 @@ tbody tr[tabindex="-1"]:focus-visible {
 
 .modes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
   gap: 0.5rem;
   margin-top: 1.5rem;
 }
@@ -544,21 +548,25 @@ tbody tr[tabindex="-1"]:focus-visible {
 }
 
 .slip dl > div {
-  display: grid;
-  grid-template-columns: 6rem 1fr;
-  gap: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
   align-items: baseline;
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--paper-line);
 }
 
 .slip dt {
+  flex: none;
+  width: 6rem;
   color: var(--ink-soft);
 }
 
 .slip dd {
+  flex: 1 1 7rem;
   min-width: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .slip-amount {
@@ -587,7 +595,7 @@ tbody tr[tabindex="-1"]:focus-visible {
 .stamp {
   width: fit-content;
   margin: 0.5rem 0 1.5rem 0.25rem;
-  padding: 0.35rem 1rem 0.4rem;
+  padding: 0.35rem min(1rem, 6%) 0.4rem;
   border: 3px double currentcolor;
   border-radius: 0.3rem;
   color: var(--stamp);
@@ -655,10 +663,15 @@ td + td {
   font-size: 0.9rem;
 }
 
+.drawer > div {
+  min-width: 0;
+}
+
 .drawer dd {
   min-height: 1.5em;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .entry-date {
@@ -730,9 +743,10 @@ td + td {
 
 :is(.devices, .requests) li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.25rem 1rem;
   padding: 0.8rem 0;
   border-bottom: 1px solid var(--paper-line);
 }
@@ -741,7 +755,8 @@ td + td {
   margin-bottom: 2rem;
 }
 
-.requests li > div:first-child {
+:is(.devices, .requests) li > div:first-child {
+  flex: 1 1 7rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -801,6 +816,7 @@ td + td {
   }
 
   tbody {
+    container-type: inline-size;
     border-top: 2px solid var(--ink);
   }
 
@@ -844,6 +860,20 @@ td + td {
   /* There is no amount next to it. */
   .logins .entry-details {
     grid-column: 1 / -1;
+  }
+
+  /* With large text, everything goes on its own line. */
+  @container (max-width: 13rem) {
+    tbody tr {
+      grid-template-columns: 1fr;
+    }
+
+    .number,
+    .entry-date {
+      text-align: left;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
 }
 
