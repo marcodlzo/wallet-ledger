@@ -99,6 +99,25 @@ class RecentRecipientsApiTest {
 		assertThat(recentRecipientsOf("Recent Old Payer", "$[*]")).hasSize(1);
 	}
 
+	/** Someone with a long history does not wait until all of it is read. Payments of requests don't use up the 200. */
+	@Test
+	void onlyTheLastTwoHundredTransfersCount() {
+		UUID sender = this.wallet.openAccountWith("Recent Regular", "1000.00");
+		UUID longAgo = this.wallet.openAccount("Recent Long Ago");
+		UUID shop = this.wallet.openAccount("Recent Shop");
+		insertOldTransfer(sender, "Recent Regular", longAgo, "");
+		IntStream.range(0, 199).forEach((i) -> insertOldTransfer(sender, "Recent Regular", shop, ""));
+		insertOldTransfer(sender, "Recent Regular", shop, ":" + UUID.randomUUID());
+
+		assertThat(recentRecipientsOf("Recent Regular", "$[*].mobileNumber"))
+			.containsExactly(this.wallet.mobileNumberOf("Recent Shop"), this.wallet.mobileNumberOf("Recent Long Ago"));
+
+		pay(sender, shop);
+
+		assertThat(recentRecipientsOf("Recent Regular", "$[*].mobileNumber"))
+			.containsExactly(this.wallet.mobileNumberOf("Recent Shop"));
+	}
+
 	/** @param fingerprintEnd what the fingerprint contained after the amount */
 	private void insertOldTransfer(UUID from, String payer, UUID to, String fingerprintEnd) {
 		UUID id = UUID.randomUUID();
