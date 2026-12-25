@@ -102,7 +102,7 @@ class LedgerController {
 			@Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*") String note) {
 	}
 
-	/** The number is not a secret here: the user had to enter it to send the money. */
+	/** The number is not a secret here: only people whose number the user had to enter are listed. */
 	record RecipientResponse(String name, String mobileNumber) {
 
 		static RecipientResponse from(User user) {

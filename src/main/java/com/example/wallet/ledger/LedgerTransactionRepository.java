@@ -21,13 +21,14 @@ interface LedgerTransactionRepository extends JpaRepository<LedgerTransaction, U
 	@Modifying
 	@Query(nativeQuery = true, value = """
 			INSERT INTO ledger_transactions (id, type, amount, requested_by, idempotency_key,
-			                                 request_fingerprint, note, reverses, customer_id, created_at)
+			                                 request_fingerprint, note, reverses, customer_id, pays_request, created_at)
 			VALUES (:id, :type, :amount, :requestedBy, :idempotencyKey, :fingerprint, :note,
-			        cast(:reverses AS uuid), cast(:customerId AS uuid), :createdAt)
+			        cast(:reverses AS uuid), cast(:customerId AS uuid), :paysRequest, :createdAt)
 			ON CONFLICT DO NOTHING
 			""")
 	int insertIfKeyIsNew(UUID id, String type, long amount, UUID requestedBy, String idempotencyKey,
-			String fingerprint, String note, String reverses, String customerId, Instant createdAt);
+			String fingerprint, String note, String reverses, String customerId, boolean paysRequest,
+			Instant createdAt);
 
 	Optional<LedgerTransaction> findByIdAndRequestedByAndType(UUID id, UUID requestedBy, TransactionType type);
 

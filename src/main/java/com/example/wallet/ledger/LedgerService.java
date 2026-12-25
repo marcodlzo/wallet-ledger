@@ -130,7 +130,8 @@ public class LedgerService {
 
 		int inserted = this.transactions.insertIfKeyIsNew(transactionId, posting.type().name(), amount.centavos(),
 				posting.requestedBy(), posting.idempotencyKey(), posting.fingerprint(), posting.note(),
-				Objects.toString(posting.reverses(), null), Objects.toString(posting.customerId(), null), now);
+				Objects.toString(posting.reverses(), null), Objects.toString(posting.customerId(), null),
+				posting.moneyRequestId() != null, now);
 		if (inserted == 0) {
 			return replay(posting);
 		}

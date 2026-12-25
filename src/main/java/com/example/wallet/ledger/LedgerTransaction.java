@@ -37,6 +37,9 @@ class LedgerTransaction {
 
 	private UUID customerId;
 
+	/** Null if it was stored before the ledger recorded this. */
+	private Boolean paysRequest;
+
 	private Instant createdAt;
 
 	protected LedgerTransaction() {
