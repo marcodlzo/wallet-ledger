@@ -31,6 +31,11 @@ export function waitUntil(instant, isWaiting) {
   setTimeout(check, duration);
 }
 
+/** For news that the person has to read, and that came without a touch of theirs. */
+export function restartIdleTime() {
+  sinceActivity = startTimer();
+}
+
 function check() {
   if (wait && (!wait.isWaiting() || wait.elapsed() >= wait.duration)) {
     wait = null;

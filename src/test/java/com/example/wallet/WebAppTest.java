@@ -544,6 +544,26 @@ class WebAppTest {
 		assertThat(heading("Log in")).isVisible();
 	}
 
+	/** This tells the customer that cash is due, so it must not make way for the login page at once. */
+	@Test
+	void aCodeUsedAfterALongWaitIsShownAsUsedForAWhile() {
+		this.wallet.openAccountWith("Cash Patience", "1000.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Cash Patience");
+		String code = getCode();
+		this.page.clock().runFor(7 * 60_000);
+		this.wallet.cashOut(WalletApi.newKey(), "Cash Patience", code);
+		this.page.clock().runFor(4000);
+		assertThat(heading("Your code was used")).isVisible();
+
+		this.page.clock().runFor(4 * 60_000);
+		assertThat(heading("Your code was used")).isVisible();
+		this.page.clock().runFor(2 * 60_000);
+
+		assertThat(heading("Log in")).isVisible();
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "Done", "Cancel this code", "used", "expired" })
 	void aCodeThatIsNoLongerOpenDoesNotKeepThePageOpen(String end) {
