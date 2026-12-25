@@ -11,6 +11,7 @@ import { startPayment } from './payment.js';
 import { showRequests, startPayingRequest } from './requests.js';
 import { startStatement } from './statement.js';
 
+/** @param navigation.isCurrent returns false if the person left, or logged out, during the load */
 export async function showWallet(app, profile, navigation) {
   let account = await getOrOpenAccount();
   const view = render('wallet-view', {
@@ -176,7 +177,9 @@ export async function showWallet(app, profile, navigation) {
   });
 
   await refreshAll();
-  show(app, view);
+  if (navigation.isCurrent()) {
+    show(app, view);
+  }
 }
 
 function describeRemaining(amount) {
