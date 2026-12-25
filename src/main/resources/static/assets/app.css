@@ -409,6 +409,12 @@ form > .primary,
   outline-offset: 2px;
 }
 
+/* Someone who continues from here with the keyboard has to see where they are. */
+tbody tr[tabindex="-1"]:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
 /* Left page */
 
 .holder,

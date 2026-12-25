@@ -2,15 +2,19 @@ package com.example.wallet.ledger;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import com.example.wallet.ledger.CashDrawer.Totals;
 import com.example.wallet.ledger.LedgerEntryRepository.CounterEntry;
 import com.example.wallet.money.Money;
 import com.example.wallet.security.CurrentUserId;
-import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Shows agents their own work. Only for agents: see SecurityConfiguration. */
@@ -18,29 +22,50 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/counter")
 class CounterController {
 
-	private static final Limit LATEST = Limit.of(50);
+	private static final Pageable PAGE = PageRequest.ofSize(50);
+
+	private static final Set<TransactionType> LISTED = Set.of(TransactionType.CASH_IN, TransactionType.CASH_OUT);
+
+	/** Later than every entry, so the list starts at the newest. PostgreSQL can't store Instant.MAX. */
+	private static final Instant END_OF_TIME = Instant.parse("9999-12-31T00:00:00Z");
 
 	private final LedgerEntryRepository entries;
 
+	private final LedgerTransactionRepository transactions;
+
 	private final CashDrawer drawer;
 
-	CounterController(LedgerEntryRepository entries, CashDrawer drawer) {
+	CounterController(LedgerEntryRepository entries, LedgerTransactionRepository transactions, CashDrawer drawer) {
 		this.entries = entries;
+		this.transactions = transactions;
 		this.drawer = drawer;
 	}
 
+	/** To get the next page, the client passes the last transaction it has, like for the entries of an account. */
 	@GetMapping("/entries")
-	List<CounterEntryResponse> latest(@CurrentUserId UUID agentId) {
+	CounterPage entries(@CurrentUserId UUID agentId, @RequestParam(required = false) UUID before) {
+		if (before == null) {
+			return page(agentId, END_OF_TIME, new UUID(0, 0));
+		}
+		// The transaction of another agent looks missing, so nobody can find out when it was.
+		return this.transactions.findByIdAndRequestedByAndTypeIn(before, agentId, LISTED)
+			.map((last) -> page(agentId, last.getCreatedAt(), last.getId()))
+			.orElseGet(() -> new CounterPage(List.of(), false));
+	}
+
+	private CounterPage page(UUID agentId, Instant time, UUID id) {
 		Instant now = Instant.now();
-		return this.entries.findLatestAtCounter(agentId, LATEST)
-			.stream()
-			.map((entry) -> CounterEntryResponse.from(entry, now))
-			.toList();
+		Slice<CounterEntry> slice = this.entries.findNewestAtCounter(agentId, time, id, PAGE);
+		return new CounterPage(slice.map((entry) -> CounterEntryResponse.from(entry, now)).getContent(),
+				slice.hasNext());
 	}
 
 	@GetMapping("/today")
 	Totals today(@CurrentUserId UUID agentId) {
 		return this.drawer.totalsOn(agentId, Instant.now());
+	}
+
+	record CounterPage(List<CounterEntryResponse> items, boolean hasNext) {
 	}
 
 	/**

@@ -222,9 +222,13 @@ export function cancelMoneyRequest(id) {
   return request('DELETE', `/money-requests/${id}`);
 }
 
-/** The latest cash-ins and cash-outs of this agent. */
-export function getCounterEntries() {
-  return request('GET', '/counter/entries');
+/**
+ * The cash-ins and cash-outs of this agent.
+ *
+ * @param before the transaction after which the list continues, or nothing for the newest entries
+ */
+export function getCounterEntries(before) {
+  return request('GET', `/counter/entries${before ? `?before=${before}` : ''}`);
 }
 
 /** How much cash this agent received and paid out today. */

@@ -57,7 +57,7 @@ class CashInApiTest {
 		MvcTestResult entries = this.wallet.getAs("Counter Ana", "/api/accounts/" + ana + "/entries");
 		assertThat(read(entries, "$.items[0].type")).isEqualTo("REVERSAL");
 		assertThat(read(entries, "$.items[0].amount")).isEqualTo("-5000.00");
-		assertThat(this.wallet.getAsAgent("/api/counter/entries")).bodyJson().extractingPath("$[0].reversed").isEqualTo(true);
+		assertThat(this.wallet.getAsAgent("/api/counter/entries")).bodyJson().extractingPath("$.items[0].reversed").isEqualTo(true);
 	}
 
 	@Test
@@ -123,7 +123,7 @@ class CashInApiTest {
 		UUID reversed = insertCashInFrom("22 hours", ana, agent);
 		this.ledger.reverseCashIn(agent, newKey(), reversed);
 
-		assertThat(this.counter.latest(agent)).extracting("transactionId", "reversible")
+		assertThat(this.counter.entries(agent, null).items()).extracting("transactionId", "reversible")
 			.containsExactly(tuple(reversed, false), tuple(inTime, true), tuple(late, false));
 	}
 

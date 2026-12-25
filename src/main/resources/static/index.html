@@ -178,7 +178,7 @@
           <div><dt>Paid out</dt><dd data-total="paidOut"></dd></div>
           <div><dt>Change</dt><dd data-total="change"></dd></div>
         </dl>
-        <h2 class="section-title">Latest entries</h2>
+        <h2 class="section-title" tabindex="-1" data-heading="entries">Latest entries</h2>
         <p class="notice" role="alert" hidden></p>
         <table role="table">
           <thead role="rowgroup">
@@ -190,7 +190,11 @@
           </thead>
           <tbody role="rowgroup"></tbody>
         </table>
-        <p class="empty" hidden><strong>No entries yet.</strong> Your last 50 cash-ins and cash-outs will be here.</p>
+        <p class="empty" hidden><strong>No entries yet.</strong> Your cash-ins and cash-outs will be here.</p>
+        <div class="older">
+          <p class="notice" role="alert" hidden></p>
+          <button type="button" class="secondary" data-action="older" hidden>Show older entries</button>
+        </div>
       </section>
     </div>
   </template>

@@ -1,5 +1,5 @@
 import { cashIn, getCounterEntries, getCounterTotals } from './api.js';
-import { canReplace, onAction, render, show, showNotice } from './dom.js';
+import { canReplace, onAction, render, replaceRows, show, showNotice, whileBusy } from './dom.js';
 import { showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
 import { startPayOut } from './pay-out.js';
@@ -9,21 +9,68 @@ export function showCounter(app, profile, navigation) {
   const view = render('counter-view', { mobileNumber: showMobileNumber(profile.mobileNumber) });
   const desk = view.querySelector('.desk');
   const list = view.querySelector('.page-entries');
+  const rows = list.querySelector('tbody');
+  const olderPart = list.querySelector('.older');
+  const older = olderPart.querySelector('button');
+  let oldest;
+  let latestRefresh = 0;
 
-  /** @param newId the entry to point out, if one was just posted */
+  const entryRow = (item) => toRow(item, () => takeBack(item));
+
+  function remember({ items, hasNext }) {
+    oldest = items.at(-1)?.transactionId;
+    older.hidden = !hasNext;
+    showNotice(olderPart, null);
+  }
+
+  /**
+   * Starts the list again at the newest entry.
+   *
+   * @param newId the entry to point out, if one was just posted
+   */
   async function refresh(newId) {
+    latestRefresh += 1;
+    const thisRefresh = latestRefresh;
     try {
-      const [entries, totals] = await Promise.all([getCounterEntries(), getCounterTotals()]);
+      const [page, totals] = await Promise.all([getCounterEntries(), getCounterTotals()]);
+      // A slow answer from before a posting would hide the new entry.
+      if (thisRefresh !== latestRefresh) {
+        return;
+      }
       showTotals(list.querySelector('.drawer'), totals);
-      list.querySelector('tbody').replaceChildren(...entries.map((item) => {
-        const row = toRow(item, () => takeBack(item));
-        row.classList.toggle('is-new', item.transactionId === newId);
-        return row;
-      }));
-      list.querySelector('.empty').hidden = entries.length > 0;
+      const newRows = page.items.map(entryRow);
+      newRows.forEach((row, i) => row.classList.toggle('is-new', page.items[i].transactionId === newId));
+      replaceRows(rows, newRows, list.querySelector('[data-heading="entries"]'));
+      remember(page);
+      list.querySelector('.empty').hidden = page.items.length > 0;
       showNotice(list, null);
     } catch {
-      showNotice(list, 'Can’t load the latest entries. The list may be out of date.');
+      if (thisRefresh === latestRefresh) {
+        showNotice(list, 'Can’t load the latest entries. The list may be out of date.');
+      }
+    }
+  }
+
+  async function loadOlderEntries() {
+    const lastRow = rows.lastElementChild;
+    try {
+      const page = await getCounterEntries(oldest);
+      // The list started again meanwhile, so these rows no longer follow the last one.
+      if (!lastRow.isConnected) {
+        return;
+      }
+      const hadFocus = document.activeElement === older;
+      const newRows = page.items.map(entryRow);
+      rows.append(...newRows);
+      remember(page);
+      if (older.hidden && hadFocus && newRows.length > 0) {
+        newRows[0].tabIndex = -1;
+        newRows[0].focus();
+      }
+    } catch {
+      if (lastRow.isConnected) {
+        showNotice(olderPart, 'Can’t load older entries. Try again.');
+      }
     }
   }
 
@@ -62,6 +109,7 @@ export function showCounter(app, profile, navigation) {
 
   onAction(view, 'cash-in', () => switchTo('cash-in'));
   onAction(view, 'pay-out', () => switchTo('pay-out'));
+  onAction(view, 'older', () => whileBusy(older, loadOlderEntries));
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
   switchTo('cash-in');

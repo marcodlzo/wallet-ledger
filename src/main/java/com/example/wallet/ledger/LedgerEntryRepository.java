@@ -72,16 +72,20 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 	@Query("select e.accountId from LedgerEntry e where e.transaction.id = :transactionId and e.amount < 0")
 	UUID findPayingAccount(UUID transactionId);
 
-	/** The entries of the customers, not those of the clearing accounts on the other side. */
+	/**
+	 * The entries of the customers, not those of the clearing accounts on the other side. Continues after
+	 * the transaction with this time and id. Only the id tells transactions of the same time apart.
+	 */
 	@Query("""
 			select t.id as transactionId, t.type as type, t.amount as amount, t.createdAt as createdAt,
 			       u as customer, reversal.id as reversalId
 			from LedgerEntry e join e.transaction t join Account a on a.id = e.accountId join User u on u.id = a.ownerId
 			left join LedgerTransaction reversal on reversal.reverses = t.id
 			where t.requestedBy = :agentId and t.type in (CASH_IN, CASH_OUT)
+			      and t.createdAt <= :time and (t.createdAt < :time or t.id > :id)
 			order by t.createdAt desc, t.id
 			""")
-	List<CounterEntry> findLatestAtCounter(UUID agentId, Limit limit);
+	Slice<CounterEntry> findNewestAtCounter(UUID agentId, Instant time, UUID id, Pageable page);
 
 	interface CounterEntry {
 
