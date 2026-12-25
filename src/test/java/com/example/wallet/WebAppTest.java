@@ -143,6 +143,7 @@ class WebAppTest {
 		button("Copy your mobile number").click();
 
 		assertThat(this.page.getByText("Copied", exact())).isVisible();
+		assertThat(this.page.getByRole(AriaRole.STATUS)).hasText("Your mobile number is copied.");
 		assertThat(this.page.evaluate("navigator.clipboard.readText()"))
 			.isEqualTo(local(this.wallet.mobileNumberOf("Number Sharer")).replace(" ", ""));
 	}
