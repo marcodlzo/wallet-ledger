@@ -62,6 +62,8 @@ function toLoginRow({ successful, device, knownDevice, attemptedAt }) {
 
 function watchPasswordForm(view) {
   const confirmation = view.querySelector('.confirmation');
+  let resultUnknown = false;
+
   onSubmit(view, {
     check({ currentPassword, newPassword }) {
       confirmation.textContent = '';
@@ -72,16 +74,26 @@ function watchPasswordForm(view) {
     },
     async send({ currentPassword, newPassword }) {
       await changePassword(currentPassword, newPassword);
+      resultUnknown = false;
       view.querySelector('form').reset();
       showDevices(view);
       confirmation.textContent = 'Your password is changed. Your other devices are logged out.';
     },
     onRefused(error) {
       if (error.title === 'Wrong password') {
-        showFieldErrors(view, { currentPassword: 'This is not your current password.' });
+        showFieldErrors(view, {
+          currentPassword: resultUnknown
+            ? 'This is not your current password. If the last try went through, the new one is already active.'
+            : 'This is not your current password.',
+        });
       } else {
         showNotice(view, error.message);
       }
+    },
+    onNoReply() {
+      resultUnknown = true;
+      showNotice(view, 'The server did not answer, so your password may or may not have changed. '
+        + 'Try again. If your current password is refused, the new one is already active.');
     },
   });
 }

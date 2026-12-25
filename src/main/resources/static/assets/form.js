@@ -7,8 +7,9 @@ import { showFieldErrors, showNotice, whileBusy } from './dom.js';
  * @param check returns messages by field name if the input is wrong
  * @param send sends the values to the server
  * @param onRefused shows why the server said no
+ * @param onNoReply shows what to do without an answer, if trying again is not all there is to say
  */
-export function onSubmit(view, { check, send, onRefused }) {
+export function onSubmit(view, { check, send, onRefused, onNoReply = () => showOffline(view) }) {
   const form = view.querySelector('form');
   form.querySelectorAll('.show-password').forEach(watchShowButton);
   form.addEventListener('submit', (event) => {
@@ -25,13 +26,17 @@ export function onSubmit(view, { check, send, onRefused }) {
         await send(values);
       } catch (error) {
         if (error instanceof NoReplyError) {
-          showNotice(view, 'Can’t reach the server. Check your connection, then try again.');
+          onNoReply();
         } else {
           onRefused(error);
         }
       }
     });
   });
+}
+
+function showOffline(view) {
+  showNotice(view, 'Can’t reach the server. Check your connection, then try again.');
 }
 
 /** People choose longer passwords when they can check what they typed. */
