@@ -535,6 +535,11 @@ tbody tr[tabindex="-1"]:focus-visible {
   margin-top: 1.5rem;
 }
 
+/* With large text, an amount can be wider than the page. */
+.slip > p {
+  overflow-wrap: anywhere;
+}
+
 .slip dl {
   margin-top: 1rem;
 }
@@ -542,6 +547,23 @@ tbody tr[tabindex="-1"]:focus-visible {
 .desk > .secondary {
   width: 100%;
   margin-top: 0.75rem;
+}
+
+/* The next line of the passbook, right below the balance. */
+.open-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--paper-line);
+}
+
+.open-code p {
+  flex: 1 1 7rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .modes {

@@ -175,6 +175,11 @@ export function createCashOutCode(accountId, amount) {
   return request('POST', '/cash-out-codes', { accountId, amount });
 }
 
+/** The code that still works, without its digits, or null if there is none. */
+export function getOpenCashOutCode() {
+  return request('GET', '/cash-out-codes');
+}
+
 /** @returns OPEN, USED or EXPIRED */
 export async function getCashOutCodeStatus(id) {
   return (await request('GET', `/cash-out-codes/${id}`)).status;

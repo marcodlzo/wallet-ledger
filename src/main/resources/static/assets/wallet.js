@@ -1,9 +1,9 @@
 import {
-  NoReplyError, cancelMoneyRequest, declineMoneyRequest, getAccount, getEntries, getMoneyRequests, getOrOpenAccount,
-  getRecentRecipients, getTransferLimit, transfer,
+  NoReplyError, cancelMoneyRequest, declineMoneyRequest, getAccount, getEntries, getMoneyRequests, getOpenCashOutCode,
+  getOrOpenAccount, getRecentRecipients, getTransferLimit, transfer,
 } from './api.js';
 import { startAsking } from './ask.js';
-import { startCashOut } from './cash-out.js';
+import { showCode, startCashOut } from './cash-out.js';
 import { onAction, render, replaceRows, revealNotice, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
@@ -20,6 +20,8 @@ export async function showWallet(app, profile, navigation) {
   });
   const desk = view.querySelector('.desk');
   const deskAtRest = [...desk.children];
+  const send = view.querySelector('[data-action="send"]');
+  const openCodeLine = view.querySelector('.open-code');
   const rows = view.querySelector('tbody');
   const older = view.querySelector('[data-action="older"]');
   const entriesHeading = view.querySelector('[data-heading="entries"]');
@@ -27,9 +29,11 @@ export async function showWallet(app, profile, navigation) {
   // Transaction ids of the rows on the page: always the newest entries, without gaps.
   let shown = new Set();
   let oldest;
+  let openCode = null;
+  let timesAskedForCode = 0;
 
   const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, {
-    onClose: () => leaveDesk(findButton(entry) ?? deskAtRest[0]),
+    onClose: () => leaveDesk(findButton(entry) ?? send),
   }));
 
   /** The entry can be in a new row since it was opened, or no longer on the page. */
@@ -100,6 +104,26 @@ export async function showWallet(app, profile, navigation) {
     });
   }
 
+  /** The line is part of the desk at rest, so it can't get in the way of a slip that shows the digits. */
+  async function refreshOpenCode() {
+    timesAskedForCode += 1;
+    const asked = timesAskedForCode;
+    const answer = await getOpenCashOutCode();
+    // A slow answer from before the customer got or cancelled a code would be wrong now.
+    if (asked !== timesAskedForCode) {
+      return;
+    }
+    openCode = answer;
+    if (openCode) {
+      openCodeLine.querySelector('p').textContent = `You have a cash-out code for ${
+        showPesos(openCode.amount)}, until ${showTime(openCode.expiresAt)}.`;
+    } else if (openCodeLine.contains(document.activeElement)) {
+      // Otherwise people who use a keyboard start again at the top of the page.
+      send.focus();
+    }
+    openCodeLine.hidden = !openCode;
+  }
+
   async function load(work) {
     try {
       await work();
@@ -117,7 +141,9 @@ export async function showWallet(app, profile, navigation) {
     revealNotice(view);
   }
 
-  const refreshAll = () => Promise.all([refreshBalance(), refreshEntries(), refreshRequests()]);
+  const refreshAll = () => Promise.all([
+    refreshBalance(), refreshEntries(), refreshRequests(), refreshOpenCode(),
+  ]);
   const refresh = () => load(refreshAll);
 
   /** Also loads everything again after a refusal, because then the other person was faster. */
@@ -135,7 +161,7 @@ export async function showWallet(app, profile, navigation) {
     refresh();
   }
 
-  const clearDesk = () => leaveDesk(deskAtRest[0]);
+  const clearDesk = () => leaveDesk(send);
 
   /** Returns a message if this amount can't leave the account today. */
   async function checkAmount(amount) {
@@ -174,6 +200,7 @@ export async function showWallet(app, profile, navigation) {
   onAction(view, 'logout', navigation.logOut);
   onAction(view, 'ask', () => startAsking(
     desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, { onSent: refresh, onClose: clearDesk }));
+  onAction(view, 'view-code', () => showCode(desk, openCode, clearDesk));
   onAction(view, 'cash-out', () => startCashOut(desk, account.id, { checkAmount, onClose: clearDesk }));
   onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
   onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, () => loadFromList(refreshAll)));
