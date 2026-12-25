@@ -1,6 +1,7 @@
 package com.example.wallet.ledger;
 
 import static com.example.wallet.WalletApi.newKey;
+import static com.example.wallet.WalletApi.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -12,12 +13,21 @@ import com.example.wallet.WalletApi;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class RecentRecipientsApiTest {
 
 	@Autowired
 	WalletApi wallet;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Autowired
+	TransactionTemplate tx;
 
 	@Test
 	void listsEachPersonOnceStartingWithTheLastOnePaid() {
@@ -55,6 +65,63 @@ class RecentRecipientsApiTest {
 		IntStream.range(0, 6).forEach((i) -> pay(sender, this.wallet.openAccount("Recent Friend" + i)));
 
 		assertThat(recentRecipientsOf("Recent Spender", "$[*]")).hasSize(5);
+	}
+
+	/** The payer only saw a masked name, so the list must not reveal the number. */
+	@Test
+	void leavesOutPeopleWhoWereOnlyPaidForARequest() {
+		UUID payer = this.wallet.openAccountWith("Recent Asked", "100.00");
+		UUID requester = this.wallet.openAccount("Recent Requester");
+		String request = read(this.wallet.askForMoney(newKey(), requester, "Recent Asked", "1.00", "Merienda"), "$.id");
+		assertThat(this.wallet.payRequest(newKey(), request, payer)).hasStatus(HttpStatus.CREATED);
+
+		assertThat(recentRecipientsOf("Recent Asked", "$[*]")).isEmpty();
+
+		// The note looks like the id of a request, but this person typed the number.
+		this.wallet.transferWithNote(newKey(), payer, requester, "1.00", UUID.randomUUID().toString());
+
+		assertThat(recentRecipientsOf("Recent Asked", "$[*].mobileNumber"))
+			.containsExactly(this.wallet.mobileNumberOf("Recent Requester"));
+	}
+
+	/** They don't say whether they paid a request, but their fingerprint ends with its id. */
+	@Test
+	void leavesOutRequestsThatWerePaidBeforeTheLedgerRecordedIt() {
+		UUID payer = this.wallet.openAccountWith("Recent Old Payer", "100.00");
+		UUID requester = this.wallet.openAccount("Recent Old Requester");
+		insertOldTransfer(payer, "Recent Old Payer", requester, ":Merienda:" + UUID.randomUUID());
+		insertOldTransfer(payer, "Recent Old Payer", requester, ":" + UUID.randomUUID());
+
+		assertThat(recentRecipientsOf("Recent Old Payer", "$[*]")).isEmpty();
+
+		insertOldTransfer(payer, "Recent Old Payer", requester, "");
+
+		assertThat(recentRecipientsOf("Recent Old Payer", "$[*]")).hasSize(1);
+	}
+
+	/** @param fingerprintEnd what the fingerprint contained after the amount */
+	private void insertOldTransfer(UUID from, String payer, UUID to, String fingerprintEnd) {
+		UUID id = UUID.randomUUID();
+		this.tx.executeWithoutResult((status) -> {
+			this.jdbc.sql("""
+					INSERT INTO ledger_transactions
+					    (id, type, amount, requested_by, idempotency_key, request_fingerprint)
+					VALUES (?, 'TRANSFER', 100, ?, ?, ?)
+					""")
+				.params(id, this.wallet.userId(payer), newKey(),
+						"TRANSFER:" + from + ":" + to + ":100" + fingerprintEnd)
+				.update();
+			insertEntry(id, from, -100);
+			insertEntry(id, to, 100);
+		});
+	}
+
+	private void insertEntry(UUID transactionId, UUID accountId, long amount) {
+		this.jdbc.sql("""
+				WITH changed AS (UPDATE accounts SET balance = balance + ? WHERE id = ? RETURNING id, balance)
+				INSERT INTO ledger_entries (transaction_id, account_id, amount, balance_after)
+				SELECT ?, id, ?, balance FROM changed
+				""").params(amount, accountId, transactionId, amount).update();
 	}
 
 	private void pay(UUID from, UUID to) {

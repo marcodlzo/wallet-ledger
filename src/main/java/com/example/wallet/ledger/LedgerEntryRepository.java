@@ -45,11 +45,17 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 			""")
 	List<StatementLine> findOldestFirst(UUID accountId, Instant start, Instant end);
 
-	/** Everyone this user sent money to, starting with the last one. */
+	/**
+	 * Everyone this user sent money to, starting with the last one. Not those who were only paid because
+	 * they asked for it: the user never saw their number. Older rows don't say so, but the fingerprint of
+	 * such a payment ends with the id of the request. An old note that ends like an id is left out too.
+	 */
 	@Query("""
 			select u
 			from LedgerEntry e join e.transaction t join Account a on a.id = e.accountId join User u on u.id = a.ownerId
 			where t.requestedBy = :userId and t.type = TRANSFER and u.id <> :userId
+			      and (t.paysRequest = false or (t.paysRequest is null
+			           and t.requestFingerprint not like '%:________-____-____-____-____________'))
 			group by u
 			order by max(t.createdAt) desc
 			""")
