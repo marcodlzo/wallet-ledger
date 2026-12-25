@@ -1,6 +1,6 @@
 import {
   NoReplyError, cancelMoneyRequest, declineMoneyRequest, getAccount, getEntries, getMoneyRequests, getOpenCashOutCode,
-  getOrOpenAccount, getRecentRecipients, getTransferLimit, transfer,
+  getOrOpenAccount, getTransferLimit, transfer,
 } from './api.js';
 import { startAsking } from './ask.js';
 import { showCode, startCashOut } from './cash-out.js';
@@ -219,7 +219,7 @@ export async function showWallet(app, profile, navigation) {
       return errors;
     },
     describeLimit: async () => describeRemaining((await getTransferLimit()).remaining),
-    recentRecipients: getRecentRecipients,
+    offersRecent: true,
     takesNote: true,
     post: ({ accountId, amount, note }, key) => transfer(
       { fromAccountId: account.id, toAccountId: accountId, amount, note }, key),
