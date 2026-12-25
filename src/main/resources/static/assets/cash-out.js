@@ -2,7 +2,7 @@ import { cancelCashOutCode, createCashOutCode, getCashOutCodeStatus } from './ap
 import { hold, onAction, release, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import { onSubmit } from './form.js';
 import { AMOUNT_ERROR, parseAmount, showPesos, showTime } from './format.js';
-import { waitUntil } from './idle.js';
+import { restartIdleTime, waitUntil } from './idle.js';
 
 const CHECK_EVERY_MS = 3000;
 
@@ -65,6 +65,8 @@ function showCode(slot, { id, code, amount, expiresAt }, onClose) {
       // A cancellation that still waits for its answer must not keep this from the customer.
       release(view);
       showUsed(slot, amount, onClose);
+      // After a long wait, the login page would replace this at once.
+      restartIdleTime();
     },
     EXPIRED: () => showEnded('This code no longer works. Get a new one if you still want cash.'),
   };
