@@ -46,18 +46,23 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 	List<StatementLine> findOldestFirst(UUID accountId, Instant start, Instant end);
 
 	/**
-	 * Everyone this user sent money to, starting with the last one. Not those who were only paid because
-	 * they asked for it: the user never saw their number. Older rows don't say so, but the fingerprint of
-	 * such a payment ends with the id of the request. An old note that ends like an id is left out too.
+	 * The people this user sent money to, starting with the last one. Only the last 200 transfers count, because
+	 * reading a long history would make the user wait. Not those who were only paid because they asked for it: the
+	 * user never saw their number. Older rows don't say so, but the fingerprint of such a payment ends with the id
+	 * of the request. An old note that ends like an id is left out too.
 	 */
 	@Query("""
 			select u
-			from LedgerEntry e join e.transaction t join Account a on a.id = e.accountId join User u on u.id = a.ownerId
-			where t.requestedBy = :userId and t.type = TRANSFER and u.id <> :userId
-			      and (t.paysRequest = false or (t.paysRequest is null
-			           and t.requestFingerprint not like '%:________-____-____-____-____________'))
+			from (select a.ownerId as personId, t.createdAt as paidAt
+			      from LedgerEntry e join e.transaction t join Account a on a.id = e.accountId
+			      where t.requestedBy = :userId and t.type = TRANSFER and a.ownerId <> :userId
+			            and (t.paysRequest = false or (t.paysRequest is null
+			                 and t.requestFingerprint not like '%:________-____-____-____-____________'))
+			      order by t.createdAt desc
+			      limit 200) latest
+			join User u on u.id = latest.personId
 			group by u
-			order by max(t.createdAt) desc
+			order by max(latest.paidAt) desc
 			""")
 	List<User> findRecentRecipients(UUID userId, Limit limit);
 

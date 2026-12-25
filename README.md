@@ -222,7 +222,7 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | POST | `/api/cash-ins` | Agent | Add money to any customer account |
 | POST | `/api/cash-ins/{id}/reversal` | Agent | Take back a cash-in that was wrong |
 | POST | `/api/transfers` | Owner | Send money to another account, with an optional `note` |
-| GET | `/api/recent-recipients` | User | List the last 5 people you sent money to, except by paying a request |
+| GET | `/api/recent-recipients` | User | List the last 5 people you sent money to in your last 200 transfers, not counting payments of requests |
 | POST | `/api/money-requests` | Owner | Ask the person with a mobile number for money, with an optional `note` |
 | GET | `/api/money-requests` | User | List the open requests to you, and the requests by you |
 | POST | `/api/money-requests/{id}/payment` | The person who was asked | Pay a request, with a transfer |
