@@ -3,6 +3,7 @@ import { onAction, render, show, showFieldErrors, showNotice } from './dom.js';
 import { onSubmit } from './form.js';
 import { MOBILE_NUMBER_ERROR, parseMobileNumber } from './format.js';
 
+/** @param onLoggedIn loads the first page. The button stays busy until that is done. */
 export function showLogin(app, onLoggedIn, notice) {
   const view = render('login-view');
   showNotice(view, notice);
@@ -14,7 +15,7 @@ export function showLogin(app, onLoggedIn, notice) {
     }),
     async send({ mobileNumber, password }) {
       await logIn(parseMobileNumber(mobileNumber), password);
-      onLoggedIn();
+      await onLoggedIn();
     },
     onRefused(error) {
       showNotice(view, error.status === 401 ? 'The mobile number or password is incorrect.' : error.message);
@@ -36,7 +37,7 @@ function showRegister(app, onLoggedIn) {
       const number = parseMobileNumber(mobileNumber);
       await register(fullName, number, password);
       await logIn(number, password);
-      onLoggedIn();
+      await onLoggedIn();
     },
     onRefused(error) {
       if (error.status === 409) {

@@ -1672,6 +1672,82 @@ class WebAppTest {
 	}
 
 	@Test
+	void theLoginButtonStaysBusyUntilTheWalletIsShown() {
+		this.wallet.openAccountWith("Slow Start", "123.00");
+		Runnable answer = holdTheAnswerFrom("**/entries?*", () -> logInAs("Slow Start"));
+
+		assertThat(button("Log in")).hasAttribute("aria-disabled", "true");
+		answer.run();
+
+		assertThat(balance()).hasText("₱123.00");
+	}
+
+	@Test
+	void theLoginButtonWorksAgainIfTheWalletCannotBeLoaded() {
+		this.wallet.openAccountWith("Refused Start", "123.00");
+		this.page.route("**/api/accounts", (route) -> route.fulfill(new Route.FulfillOptions().setStatus(403)
+			.setContentType("application/json")
+			.setBody("{\"detail\":\"Not now\"}")));
+		logInAs("Refused Start");
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("Not now");
+		this.page.unroute("**/api/accounts");
+
+		button("Log in").click();
+
+		assertThat(balance()).hasText("₱123.00");
+	}
+
+	@Test
+	void saysThatThePageIsLoadingAfterAReload() {
+		this.wallet.openAccountWith("Slow Reload", "123.00");
+		logInAs("Slow Reload");
+		assertThat(balance()).hasText("₱123.00");
+		Runnable answer = holdTheAnswerFrom("**/entries?*", this.page::reload);
+
+		assertThat(this.page.getByRole(AriaRole.MAIN)).hasText("Loading…");
+		answer.run();
+
+		assertThat(balance()).hasText("₱123.00");
+		assertThat(this.page.getByText("Loading…")).hasCount(0);
+	}
+
+	/** Otherwise the page would say that it is loading forever. */
+	@Test
+	void aReloadThatIsRefusedCanBeTriedAgain() {
+		this.wallet.openAccountWith("Refused Reload", "123.00");
+		logInAs("Refused Reload");
+		assertThat(balance()).hasText("₱123.00");
+		this.page.route("**/api/accounts", (route) -> route.fulfill(new Route.FulfillOptions().setStatus(429)
+			.setContentType("application/json")
+			.setBody("{}")));
+		this.page.reload();
+		assertThat(this.page.getByText("Loading…")).hasCount(0);
+		this.page.unroute("**/api/accounts");
+
+		button("Try again").click();
+
+		assertThat(balance()).hasText("₱123.00");
+	}
+
+	@Test
+	void aSlowWalletDoesNotAppearAfterAnIdleLogoutOnTheLoginPage() {
+		this.wallet.openAccountWith("Idle Start", "123.00");
+		this.page.clock().install();
+		this.page.reload();
+		Runnable answer = holdTheAnswerFrom("**/entries?*", () -> logInAs("Idle Start"));
+
+		long now = ((Number) this.page.evaluate("Date.now()")).longValue();
+		this.page.clock().setSystemTime(now + 6 * 60_000);
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("nobody used the page for 5 minutes");
+		answer.run();
+
+		assertThat(heading("Log in")).isVisible();
+		assertThat(balance()).hasCount(0);
+		assertThat(button("Log in")).isEnabled();
+	}
+
+	@Test
 	void anExpiredLoginReturnsToTheLoginPage() {
 		this.wallet.openAccountWith("Expired", "100.00");
 		logInAs("Expired");
