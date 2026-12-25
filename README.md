@@ -289,6 +289,7 @@ Business errors use the RFC 9457 problem format:
 - A device disappears from the list on the Security page when its login expires, after 30 minutes. From then on, it is only forgotten by changing the password, or when it was not used for 90 days.
 - There is no one-time PIN, so a registered mobile number is not proven to belong to the user.
 - The counters in the metrics start at zero after a restart, and each server has its own. Prometheus handles both, but for exact numbers, ask the ledger.
+- Registration has no limit. A script can open many wallets, and each one can look up more mobile numbers.
 - Nobody is notified of a request for money. They see it the next time they open or refresh their wallet.
 - A person can't block someone who keeps asking them for money. Only the daily limit stops it.
 - The web page uses only the first account of each user, although the API allows more.
