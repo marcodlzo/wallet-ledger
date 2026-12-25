@@ -43,16 +43,22 @@ export function confirmOnce(view, { label, check, send, onDone, onBack, onClose,
       release(view);
       onDone(receipt);
     } catch (error) {
-      resultUnknown = error instanceof NoReplyError;
+      // The server counts attempts before it looks at the key, so this says nothing about an earlier try.
+      const mustWait = resultUnknown && error.status === 429;
+      resultUnknown = mustWait || error instanceof NoReplyError;
       if (!resultUnknown) {
         release(view);
       }
       confirm.textContent = resultUnknown ? 'Try again' : label;
       back.textContent = resultUnknown ? 'Close' : backLabel;
-      showNotice(view, resultUnknown
-        ? 'The server did not answer, so this may or may not have gone through. '
-          + 'Try again to find out. It will only go through once.'
-        : explain(error));
+      if (mustWait) {
+        showNotice(view, `This may or may not have gone through. ${error.message} It will only go through once.`);
+      } else if (resultUnknown) {
+        showNotice(view, 'The server did not answer, so this may or may not have gone through. '
+          + 'Try again to find out. It will only go through once.');
+      } else {
+        showNotice(view, explain(error));
+      }
     } finally {
       back.disabled = false;
     }
