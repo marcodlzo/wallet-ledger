@@ -2,7 +2,9 @@ import { NoReplyError, getProfile, isLoggedIn, logOut } from './api.js';
 import { showCounter } from './counter.js';
 import { onAction, release, render, show, whileBusy } from './dom.js';
 import { onIdle } from './idle.js';
-import { hideIdleWarning, hideIdleWarningAfter, showIdleWarning } from './idle-warning.js';
+import {
+  hideIdleWarning, hideIdleWarningAfter, hideIdleWarningUnlessPressed, showIdleWarning,
+} from './idle-warning.js';
 import { showLogin } from './login.js';
 import { showSecurity } from './security.js';
 import { showWallet } from './wallet.js';
@@ -78,7 +80,7 @@ onIdle({
     if (isLastMinute && isLoggedIn()) {
       showIdleWarning();
     } else {
-      hideIdleWarning();
+      hideIdleWarningUnlessPressed();
     }
   },
   onActivity: hideIdleWarningAfter,

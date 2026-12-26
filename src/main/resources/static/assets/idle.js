@@ -17,8 +17,11 @@ let onWarning = () => {};
  */
 export function onIdle(handlers) {
   ({ onLimit, onWarning } = handlers);
-  for (const activity of ['pointerdown', 'keydown', 'wheel']) {
+  // A screen reader can click without a key or a pointer.
+  for (const activity of ['pointerdown', 'keydown', 'wheel', 'click']) {
     window.addEventListener(activity, (event) => {
+      // The limit may have passed while the computer slept, and then this can be somebody else.
+      check();
       sinceActivity = startTimer();
       handlers.onActivity(event);
     }, { capture: true, passive: true });
@@ -40,14 +43,18 @@ export function waitUntil(instant, isWaiting) {
   setTimeout(check, duration);
 }
 
-/** For what the listeners above can't see: news that the person has to read, or a click by a screen reader. */
+/** For news that the person has to read, and that came without a touch of theirs. */
 export function restartIdleTime() {
   sinceActivity = startTimer();
 }
 
 function check() {
-  if (wait && (!wait.isWaiting() || wait.elapsed() >= wait.duration)) {
+  if (wait && wait.elapsed() >= wait.duration) {
     wait = null;
+  } else if (wait && !wait.isWaiting()) {
+    // The wait ended early, perhaps long after the last touch. There must still be time for the warning.
+    const isTooLate = IDLE_LIMIT_MS - sinceActivity() < WARNING_MS;
+    wait = isTooLate ? { isWaiting: () => true, duration: WARNING_MS, elapsed: startTimer() } : null;
   }
   const remaining = Math.max(IDLE_LIMIT_MS - sinceActivity(), wait ? wait.duration - wait.elapsed() : 0);
   if (remaining <= 0) {
