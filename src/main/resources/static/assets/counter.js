@@ -22,7 +22,7 @@ export function showCounter(app, profile, navigation) {
   definePlace(view, {
     depth: desk.depth,
     back() {
-      if (canReplace(slot)) {
+      if (canReplace(slot) && !desk.returnToPreviousStep()) {
         desk.close();
       }
     },

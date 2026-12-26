@@ -137,6 +137,10 @@ export async function showWallet(app, profile, navigation) {
           desk.dropForm();
           refresh();
         },
+        onUnknown() {
+          desk.dropForm();
+          closeDesk();
+        },
         onClose: closeDesk,
       })),
       onDecline: (request) => desk.open(() => startDeclining(slot, request, {
@@ -264,7 +268,7 @@ export async function showWallet(app, profile, navigation) {
   definePlace(view, {
     depth: desk.depth,
     back() {
-      if (canReplace(slot)) {
+      if (canReplace(slot) && !desk.returnToPreviousStep()) {
         closeDesk();
       }
     },

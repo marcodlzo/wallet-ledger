@@ -60,9 +60,10 @@ function addAction(row, name, label, handler) {
  *
  * @param accountId the account that pays
  * @param onPosted called after the money moved
+ * @param onUnknown called when the person leaves without knowing whether it did
  * @param onClose called when the person leaves this step
  */
-export function startPayingRequest(slot, { id, person, amount, note }, accountId, { onPosted, onClose }) {
+export function startPayingRequest(slot, { id, person, amount, note }, accountId, { onPosted, onUnknown, onClose }) {
   const view = render('request-review', { person, amount: showPesos(amount), note: note ?? '' });
   view.querySelector('[data-field="note"]').hidden = !note;
   confirmOnce(view, {
@@ -73,7 +74,7 @@ export function startPayingRequest(slot, { id, person, amount, note }, accountId
       onPosted();
     },
     onBack: onClose,
-    onClose,
+    onClose: onUnknown,
     explain,
   });
   show(slot, view);
