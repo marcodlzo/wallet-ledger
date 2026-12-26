@@ -948,6 +948,22 @@ td + td {
   }
 }
 
+/* With forced colors, the browser draws no shadows and replaces every background. */
+@media (forced-colors: active) {
+  .primary,
+  .secondary {
+    border: 1px solid ButtonBorder;
+  }
+
+  .modes [aria-pressed="true"] {
+    border-color: Highlight;
+    background: Highlight;
+    box-shadow: none;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
 /* The same book, read at night. At the end, so it wins over the rules above. */
 @media (prefers-color-scheme: dark) {
   :root {

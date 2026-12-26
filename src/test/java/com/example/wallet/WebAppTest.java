@@ -29,6 +29,7 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.ForcedColors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -2998,6 +2999,21 @@ class WebAppTest {
 		assertThat(this.page.getByText(TAKEN_BACK_LATER)).isVisible();
 		assertThat(drawer().first()).hasText("1,234,567.89");
 		assertThat(this.page.evaluate("document.documentElement.scrollWidth")).isEqualTo(320);
+	}
+
+	/** Windows can replace all colors for people with weak eyesight, and then shadows are not drawn. */
+	@Test
+	void buttonsHaveAnEdgeWithoutTheColorsOfThePage() {
+		this.page.emulateMedia(new Page.EmulateMediaOptions().setForcedColors(ForcedColors.ACTIVE));
+		assertThat(button("Log in")).hasCSS("border-top-style", "solid");
+		logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		Locator chosen = this.page.locator(".modes [aria-pressed=true]");
+		Locator other = this.page.locator(".modes [aria-pressed=false]");
+		assertThat(chosen).hasText("Cash in");
+		assertThat(other).hasCSS("border-top-style", "solid");
+
+		String background = "(button) => getComputedStyle(button).backgroundColor";
+		assertThat(chosen.evaluate(background)).isNotEqualTo(other.evaluate(background));
 	}
 
 	@Test
