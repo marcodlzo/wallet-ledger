@@ -66,15 +66,26 @@ public class UserService {
 	 */
 	void ensureAgentExists(String mobileNumber, String password) {
 		Optional<User> existing = this.users.findByMobileNumber(mobileNumber);
-		if (existing.isEmpty()) {
-			checkAgentPassword(password, mobileNumber);
+		if (existing.isPresent()) {
+			checkExistingAgent(existing.get(), password);
+			return;
+		}
+		checkAgentPassword(password, mobileNumber);
+		try {
 			create(mobileNumber, "Cash-in agent", password, Role.AGENT);
 		}
-		else if (existing.get().getRole() != Role.AGENT) {
+		catch (MobileNumberTakenException ex) {
+			// Another server that started at the same time was faster.
+			checkExistingAgent(this.users.findByMobileNumber(mobileNumber).orElseThrow(() -> ex), password);
+		}
+	}
+
+	private void checkExistingAgent(User existing, String password) {
+		if (existing.getRole() != Role.AGENT) {
 			throw new IllegalStateException("The configured agent mobile number belongs to a normal user");
 		}
-		else if (password != null && !password.isBlank()
-				&& !this.passwordEncoder.matches(password, existing.get().getPasswordHash())) {
+		if (password != null && !password.isBlank()
+				&& !this.passwordEncoder.matches(password, existing.getPasswordHash())) {
 			logger.warn("wallet.agent.password is not the current password of the agent. It was not changed.");
 		}
 	}
