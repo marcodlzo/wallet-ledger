@@ -1405,6 +1405,27 @@ class WebAppTest {
 		assertNothingIsUnfinishedAfterAReload("Dismisser");
 	}
 
+	/** The page says to look for it in the entries, so it must be possible to see it there. */
+	@Test
+	void anUnfinishedPaymentIsNotHiddenByTheFilter() {
+		this.wallet.openAccountWith("Filter Leaver", "500.00");
+		this.wallet.openAccount("Friend");
+		loseTheFirstReplyTo(PAYMENTS);
+		logInAs("Filter Leaver");
+		this.page.getByLabel("Show", new Page.GetByLabelOptions().setExact(true)).selectOption("IN");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		assertThat(button("Try again")).isVisible();
+
+		button("Close").click();
+
+		assertThat(heading("Check your last payment")).isFocused();
+		assertThat(this.page.locator("#direction")).hasValue("BOTH");
+		assertThat(entries()).hasCount(2);
+		assertThat(entries().first()).containsText("−200.00");
+	}
+
 	@Test
 	void anUnfinishedPaymentSurvivesALoginThatExpiresDuringTheRetry() {
 		UUID account = this.wallet.openAccountWith("Expired Payer", "500.00");

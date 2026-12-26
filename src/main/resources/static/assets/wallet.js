@@ -190,6 +190,11 @@ export async function showWallet(app, profile, navigation) {
 
   /** For steps that the person can leave without knowing the result. */
   function clearDeskAndRemind() {
+    if (unfinished.find() && direction.value !== 'BOTH') {
+      // They have to look for it in the entries, and the filter could hide it.
+      direction.value = 'BOTH';
+      direction.dispatchEvent(new Event('change'));
+    }
     clearDesk();
     remind();
   }
