@@ -42,6 +42,8 @@ class MoneyRequestApiTest {
 
 	private static final String REQUESTS = "/api/money-requests";
 
+	private static final String BLOCKED = "/api/blocked-people";
+
 	@Autowired
 	WalletApi wallet;
 
@@ -541,7 +543,7 @@ class MoneyRequestApiTest {
 
 		assertThat(withheld).hasStatus(HttpStatus.CREATED);
 		assertThat(read(withheld, "$.status")).isEqualTo("OPEN");
-		assertThat(fieldsOf(withheld)).isEqualTo(fieldsOf(normal));
+		assertThat(fieldsOf(withheld, "$")).isEqualTo(fieldsOf(normal, "$"));
 		assertThat(statusesOf("Block Curious")).containsExactly("OPEN", "OPEN", "DECLINED");
 		assertThat(idsOf("Block Quiet", "toYou")).isEmpty();
 		String id = read(withheld, "$.id");
@@ -662,6 +664,56 @@ class MoneyRequestApiTest {
 		assertThat(idsOf("Block Two", "toYou")).isEmpty();
 	}
 
+	@Test
+	void theListOfBlockedPeopleShowsMaskedNames() {
+		UUID ana = this.wallet.openAccount("Listed Ana");
+		UUID cara = this.wallet.openAccount("Listed Cara");
+		this.wallet.openAccount("Listing Ben");
+		block("Listing Ben", ask(ana, "Listing Ben", "100.00", ""));
+		block("Listing Ben", ask(cara, "Listing Ben", "100.00", ""));
+		block("Listing Ben", ask(ana, "Listing Ben", "100.00", ""));
+
+		MvcTestResult blocked = this.wallet.getAs("Listing Ben", BLOCKED);
+
+		assertThat(JsonPath.<List<String>>read(body(blocked), "$[*].person")).containsExactly("Li••• C.", "Li••• A.");
+		assertThat(fieldsOf(blocked, "$[0]")).containsExactlyInAnyOrder("id", "person", "blockedAt");
+		assertThat(body(blocked)).doesNotContain(this.wallet.userId("Listed Ana").toString(),
+				this.wallet.mobileNumberOf("Listed Ana"));
+		assertThat(body(this.wallet.getAs("Listed Ana", BLOCKED))).as("not told").isEqualTo("[]");
+	}
+
+	@Test
+	void afterUnblockingOnlyNewRequestsArrive() {
+		UUID ana = this.wallet.openAccount("Forgiven Ana");
+		this.wallet.openAccount("Forgiving Ben");
+		block("Forgiving Ben", ask(ana, "Forgiving Ben", "100.00", ""));
+		ask(ana, "Forgiving Ben", "200.00", "");
+		String block = read(this.wallet.getAs("Forgiving Ben", BLOCKED), "$[0].id");
+
+		assertThat(unblock("Forgiving Ben", block)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(body(this.wallet.getAs("Forgiving Ben", BLOCKED))).isEqualTo("[]");
+		assertThat(idsOf("Forgiving Ben", "toYou")).isEmpty();
+		String next = ask(ana, "Forgiving Ben", "300.00", "");
+		assertThat(idsOf("Forgiving Ben", "toYou")).containsExactly(next);
+		assertThat(unblock("Forgiving Ben", block)).as("after a lost reply").hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(block("Forgiving Ben", next)).as("again").hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(statusesOf("Forgiven Ana")).containsExactly("DECLINED", "OPEN", "DECLINED");
+	}
+
+	/** The answer is the same as for a block that ended, so it does not tell that this one exists. */
+	@Test
+	void nobodyCanEndTheBlockOfSomeoneElse() {
+		UUID ana = this.wallet.openAccount("Unwanted Ana");
+		this.wallet.openAccount("Firm Ben");
+		block("Firm Ben", ask(ana, "Firm Ben", "100.00", ""));
+		String block = read(this.wallet.getAs("Firm Ben", BLOCKED), "$[0].id");
+
+		assertThat(unblock("Unwanted Ana", block)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(read(this.wallet.getAs("Firm Ben", BLOCKED), "$[0].id")).isEqualTo(block);
+	}
+
 	/** Here the block is not committed yet when the request arrives, so the request has to wait for it. */
 	@Test
 	void aRequestDuringABlockIsWithheld() throws Exception {
@@ -754,6 +806,10 @@ class MoneyRequestApiTest {
 		return this.wallet.postWithToken(this.wallet.tokenOf(person), REQUESTS + "/" + requestId + "/block", "{}");
 	}
 
+	private MvcTestResult unblock(String person, String blockId) {
+		return this.wallet.deleteWithToken(this.wallet.tokenOf(person), BLOCKED + "/" + blockId);
+	}
+
 	private static MvcTestResult getWithin(Future<MvcTestResult> result, Duration time) {
 		try {
 			return result.get(time.toMillis(), TimeUnit.MILLISECONDS);
@@ -772,8 +828,8 @@ class MoneyRequestApiTest {
 		return JsonPath.read(body(this.wallet.getAs(person, REQUESTS)), "$.byYou[*].status");
 	}
 
-	private static Set<String> fieldsOf(MvcTestResult result) {
-		return JsonPath.<Map<String, Object>>read(body(result), "$").keySet();
+	private static Set<String> fieldsOf(MvcTestResult result, String path) {
+		return JsonPath.<Map<String, Object>>read(body(result), path).keySet();
 	}
 
 	private String ask(UUID accountId, String payer, String amount, String note) {
