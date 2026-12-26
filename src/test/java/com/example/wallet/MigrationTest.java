@@ -26,7 +26,8 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
  * Version 16 builds an index while payments continue, which can't happen in a transaction. So it can wait for
- * others, or stop halfway. Each test has its own database, with the Flyway settings of the application.
+ * others, or stop halfway. Most tests here are about that. Each test has its own database, with the Flyway
+ * settings of the application.
  */
 @IntegrationTest
 @Timeout(60)
@@ -67,6 +68,33 @@ class MigrationTest {
 		migrateTo("latest");
 
 		assertThat(validIndexes()).isEqualTo(1);
+	}
+
+	/** Everyone still sees what they were asked for before they could block anybody. */
+	@Test
+	void noOldRequestForMoneyIsWithheld() {
+		migrateTo("16");
+		JdbcClient.create(this.database).sql("""
+				WITH people AS (
+				    INSERT INTO users (id, mobile_number, full_name, password_hash, role)
+				    VALUES (gen_random_uuid(), '+639170000001', 'Ana', '', 'USER'),
+				           (gen_random_uuid(), '+639170000002', 'Ben', '', 'USER')
+				    RETURNING id, full_name
+				), ana AS (SELECT id FROM people WHERE full_name = 'Ana'), account AS (
+				    INSERT INTO accounts (id, type, owner_id) SELECT gen_random_uuid(), 'USER', id FROM ana RETURNING id
+				)
+				INSERT INTO money_requests (id, requester_id, account_id, payer_id, amount, idempotency_key, status,
+				                            created_at, expires_at)
+				SELECT gen_random_uuid(), ana.id, account.id, ben.id, 100, 'key', 'OPEN', now(), now()
+				FROM ana, account, people ben WHERE ben.full_name = 'Ben'
+				""").update();
+
+		migrateTo("latest");
+
+		assertThat(JdbcClient.create(this.database)
+			.sql("SELECT withheld FROM money_requests")
+			.query(Boolean.class)
+			.list()).containsExactly(false);
 	}
 
 	/** PostgreSQL keeps the unfinished index, which slows down payments and is never used. */

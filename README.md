@@ -229,6 +229,7 @@ While the app runs, http://localhost:8080/swagger-ui.html describes every reques
 | GET | `/api/money-requests` | User | List the open requests to you, and the requests by you |
 | POST | `/api/money-requests/{id}/payment` | The person who was asked | Pay a request, with a transfer |
 | POST | `/api/money-requests/{id}/decline` | The person who was asked | Decline a request |
+| POST | `/api/money-requests/{id}/block` | The person who was asked | Block the person who asked, and decline all their open requests to you |
 | DELETE | `/api/money-requests/{id}` | The person who asked | Cancel a request |
 | POST | `/api/cash-out-codes` | Owner | Get a code to exchange for cash |
 | GET | `/api/cash-out-codes` | User | Show the amount and end of your open code, but not its digits. The answer is 204 if you have none. |

@@ -39,6 +39,8 @@ class MoneyRequestService {
 
 	private final MoneyRequestRepository requests;
 
+	private final BlockRepository blocks;
+
 	private final AccountService accounts;
 
 	private final UserService users;
@@ -49,9 +51,10 @@ class MoneyRequestService {
 
 	private final TransactionTemplate transaction;
 
-	MoneyRequestService(MoneyRequestRepository requests, AccountService accounts, UserService users,
-			LedgerService ledger, RateLimiter limiter, TransactionTemplate transaction) {
+	MoneyRequestService(MoneyRequestRepository requests, BlockRepository blocks, AccountService accounts,
+			UserService users, LedgerService ledger, RateLimiter limiter, TransactionTemplate transaction) {
 		this.requests = requests;
+		this.blocks = blocks;
 		this.accounts = accounts;
 		this.users = users;
 		this.ledger = ledger;
@@ -63,6 +66,8 @@ class MoneyRequestService {
 	 * The first limit stops someone from asking strangers until one of them pays, and the second
 	 * from filling the page of one person. A retry counts for neither, because it asks nobody again.
 	 * Not a transaction, because a rollback would erase the count.
+	 * <p>
+	 * Someone who was blocked gets the same answers as everyone else, and a request that nobody ever answers.
 	 * @param accountId where the money should go
 	 * @param note shown to both people, or null
 	 */
@@ -101,7 +106,7 @@ class MoneyRequestService {
 
 	/** A request that this user can't pay looks missing, so nobody learns that it exists. */
 	Receipt pay(UUID userId, String idempotencyKey, UUID requestId, UUID fromAccountId) {
-		MoneyRequest request = this.requests.findByIdAndPayerId(requestId, userId)
+		MoneyRequest request = this.requests.findReceived(requestId, userId)
 			.orElseThrow(() -> new MoneyRequestNotFoundException(requestId));
 		return this.ledger.payRequest(userId, idempotencyKey, requestId, fromAccountId, request.getAccountId(),
 				request.getAmount(), request.getNote(), () -> {
@@ -114,7 +119,7 @@ class MoneyRequestService {
 	}
 
 	void decline(UUID userId, UUID requestId) {
-		close(requestId, this.requests.findByIdAndPayerId(requestId, userId), MoneyRequest.Status.DECLINED);
+		close(requestId, this.requests.findReceived(requestId, userId), MoneyRequest.Status.DECLINED);
 	}
 
 	void cancel(UUID userId, UUID requestId) {
@@ -148,7 +153,7 @@ class MoneyRequestService {
 	/** A retry that arrives while the first request is still being saved gets that one too. */
 	private MoneyRequest save(MoneyRequest request) {
 		try {
-			return this.requests.saveAndFlush(request);
+			return this.transaction.execute((status) -> saveOrWithhold(request));
 		}
 		catch (DataIntegrityViolationException ex) {
 			MoneyRequest first = this.requests
@@ -159,6 +164,16 @@ class MoneyRequestService {
 			}
 			return first;
 		}
+	}
+
+	/** Stays withheld after the block ends. Otherwise old requests would all arrive at once. */
+	private MoneyRequest saveOrWithhold(MoneyRequest request) {
+		// A block takes the same lock, so it can't be added between the check and the end of this transaction.
+		this.users.lock(request.getPayerId());
+		if (this.blocks.existsByBlockerIdAndBlockedId(request.getPayerId(), request.getRequesterId())) {
+			request.withhold();
+		}
+		return this.requests.saveAndFlush(request);
 	}
 
 	private static List<RequestDetails> describe(List<RequestAndPerson> found, Instant now) {

@@ -33,8 +33,11 @@ class MoneyRequestController {
 
 	private final MoneyRequestService requests;
 
-	MoneyRequestController(MoneyRequestService requests) {
+	private final BlockService blocks;
+
+	MoneyRequestController(MoneyRequestService requests, BlockService blocks) {
 		this.requests = requests;
+		this.blocks = blocks;
 	}
 
 	@PostMapping
@@ -66,6 +69,13 @@ class MoneyRequestController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void decline(@CurrentUserId UUID userId, @PathVariable UUID id) {
 		this.requests.decline(userId, id);
+	}
+
+	/** For the person who was asked. Blocks the one who asked. */
+	@PostMapping("/{id}/block")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void block(@CurrentUserId UUID userId, @PathVariable UUID id) {
+		this.blocks.blockRequesterOf(userId, id);
 	}
 
 	/** For the person who asked. */

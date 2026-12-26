@@ -10,16 +10,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
+import com.example.wallet.account.AccountRepository;
 import com.example.wallet.money.Money;
 import com.example.wallet.user.UserService;
 import com.jayway.jsonpath.JsonPath;
@@ -45,6 +50,9 @@ class MoneyRequestApiTest {
 
 	@Autowired
 	UserService users;
+
+	@Autowired
+	AccountRepository accounts;
 
 	@Autowired
 	TransactionTemplate tx;
@@ -504,6 +512,220 @@ class MoneyRequestApiTest {
 		assertThat(this.wallet.balanceOf(ben)).isEqualTo("1000.00");
 	}
 
+	@Test
+	void blockingDeclinesEveryOpenRequestOfThatPerson() {
+		UUID ana = this.wallet.openAccount("Block Pest");
+		UUID friend = this.wallet.openAccount("Block Friend");
+		UUID ben = this.wallet.openAccountWith("Block Ben", "1000.00");
+		String request = ask(ana, "Block Ben", "100.00", "");
+		String other = ask(ana, "Block Ben", "200.00", "");
+		String fromFriend = ask(friend, "Block Ben", "300.00", "");
+
+		assertThat(block("Block Ben", request)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(idsOf("Block Ben", "toYou")).containsExactly(fromFriend);
+		assertThat(statusesOf("Block Pest")).containsExactly("DECLINED", "DECLINED");
+		assertThat(this.wallet.payRequest(newKey(), other, ben)).hasStatus(HttpStatus.CONFLICT);
+	}
+
+	/** The person who asks could otherwise find out, and go on with another number. */
+	@Test
+	void aBlockedPersonSeesARequestThatNobodyAnswers() {
+		UUID ana = this.wallet.openAccount("Block Curious");
+		UUID ben = this.wallet.openAccountWith("Block Quiet", "1000.00");
+		this.wallet.openAccount("Block Neutral");
+		block("Block Quiet", ask(ana, "Block Quiet", "100.00", ""));
+
+		MvcTestResult withheld = this.wallet.askForMoney(newKey(), ana, "Block Quiet", "200.00", "Please");
+		MvcTestResult normal = this.wallet.askForMoney(newKey(), ana, "Block Neutral", "200.00", "Please");
+
+		assertThat(withheld).hasStatus(HttpStatus.CREATED);
+		assertThat(read(withheld, "$.status")).isEqualTo("OPEN");
+		assertThat(fieldsOf(withheld)).isEqualTo(fieldsOf(normal));
+		assertThat(statusesOf("Block Curious")).containsExactly("OPEN", "OPEN", "DECLINED");
+		assertThat(idsOf("Block Quiet", "toYou")).isEmpty();
+		String id = read(withheld, "$.id");
+		assertThat(this.wallet.payRequest(newKey(), id, ben)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(decline("Block Quiet", id)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(block("Block Quiet", id)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(cancel("Block Curious", id)).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void aRequestToSomeoneWhoBlockedYouExpiresLikeAnyOther() {
+		UUID ana = this.wallet.openAccount("Block Waiter");
+		this.wallet.openAccount("Block Silent");
+		block("Block Silent", ask(ana, "Block Silent", "100.00", ""));
+		MvcTestResult withheld = this.wallet.askForMoney(newKey(), ana, "Block Silent", "200.00", "");
+
+		expire(withheld, "1 minute");
+
+		assertThat(statusesOf("Block Waiter")).containsExactly("EXPIRED", "DECLINED");
+	}
+
+	/** A different answer to a retry, or another limit, would tell that something changed. */
+	@Test
+	void retriesAndLimitsStayTheSameForABlockedPerson() {
+		UUID ana = this.wallet.openAccount("Block Eager");
+		this.wallet.openAccount("Block Tired");
+		block("Block Tired", ask(ana, "Block Tired", "1.00", ""));
+		String key = newKey();
+		MvcTestResult first = this.wallet.askForMoney(key, ana, "Block Tired", "1.00", "");
+
+		MvcTestResult retry = this.wallet.askForMoney(key, ana, "Block Tired", "1.00", "");
+		MvcTestResult different = this.wallet.askForMoney(key, ana, "Block Tired", "2.00", "");
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(body(retry)).isEqualTo(body(first));
+		assertThat(different).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		for (int i = 0; i < 3; i++) {
+			assertThat(this.wallet.askForMoney(newKey(), ana, "Block Tired", "1.00", "")).hasStatus(HttpStatus.CREATED);
+		}
+		assertThat(this.wallet.askForMoney(newKey(), ana, "Block Tired", "1.00", ""))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
+	@Test
+	void blockingTwiceIsFineAndDeclinesNothingThatWasWithheld() {
+		UUID ana = this.wallet.openAccount("Block Again");
+		this.wallet.openAccount("Block Sure");
+		String request = ask(ana, "Block Sure", "100.00", "");
+		String other = ask(ana, "Block Sure", "100.00", "");
+		block("Block Sure", request);
+		ask(ana, "Block Sure", "200.00", "");
+
+		assertThat(block("Block Sure", request)).as("after a lost reply").hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(block("Block Sure", other)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(statusesOf("Block Again")).containsExactly("OPEN", "DECLINED", "DECLINED");
+	}
+
+	/** Otherwise someone could ask and cancel at once, and never be blocked. */
+	@Test
+	void aClosedRequestIsEnoughToBlockThePersonWhoAsked() {
+		UUID ana = this.wallet.openAccount("Block Slippery");
+		UUID ben = this.wallet.openAccountWith("Block Slow", "1000.00");
+		String cancelled = ask(ana, "Block Slow", "100.00", "");
+		String paid = ask(ana, "Block Slow", "100.00", "");
+		cancel("Block Slippery", cancelled);
+		this.wallet.payRequest(newKey(), paid, ben);
+
+		assertThat(block("Block Slow", cancelled)).hasStatus(HttpStatus.NO_CONTENT);
+
+		ask(ana, "Block Slow", "200.00", "");
+		assertThat(idsOf("Block Slow", "toYou")).isEmpty();
+		assertThat(statusesOf("Block Slippery")).containsExactly("OPEN", "PAID");
+	}
+
+	@Test
+	void onlyThePersonWhoWasAskedCanBlock() {
+		UUID ana = this.wallet.openAccount("Block Asker");
+		this.wallet.openAccount("Block Owner");
+		String request = ask(ana, "Block Owner", "100.00", "");
+
+		assertThat(block("Block Asker", request)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(block("Request Stranger", request)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(block("Block Owner", UUID.randomUUID().toString())).hasStatus(HttpStatus.NOT_FOUND);
+
+		assertThat(idsOf("Block Owner", "toYou")).containsExactly(request);
+	}
+
+	@Test
+	void aBlockOnlyStopsRequestsInOneDirection() {
+		UUID ana = this.wallet.openAccountWith("Block Left", "1000.00");
+		UUID ben = this.wallet.openAccountWith("Block Right", "1000.00");
+		block("Block Right", ask(ana, "Block Right", "100.00", ""));
+
+		String fromBen = ask(ben, "Block Left", "50.00", "");
+
+		assertThat(idsOf("Block Left", "toYou")).containsExactly(fromBen);
+		assertThat(this.wallet.transfer(newKey(), ana, ben, "10.00")).hasStatus(HttpStatus.CREATED);
+		assertThat(this.wallet.transfer(newKey(), ben, ana, "10.00")).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void twoPeopleCanBlockEachOther() {
+		UUID ana = this.wallet.openAccount("Block One");
+		UUID ben = this.wallet.openAccount("Block Two");
+		String toBen = ask(ana, "Block Two", "100.00", "");
+		String toAna = ask(ben, "Block One", "100.00", "");
+
+		List<Integer> statuses = Stream.of(List.of("Block Two", toBen), List.of("Block One", toAna))
+			.parallel()
+			.map((pair) -> block(pair.get(0), pair.get(1)).getResponse().getStatus())
+			.toList();
+
+		assertThat(statuses).containsExactly(204, 204);
+		ask(ana, "Block Two", "100.00", "");
+		ask(ben, "Block One", "100.00", "");
+		assertThat(idsOf("Block One", "toYou")).isEmpty();
+		assertThat(idsOf("Block Two", "toYou")).isEmpty();
+	}
+
+	/** Here the block is not committed yet when the request arrives, so the request has to wait for it. */
+	@Test
+	void aRequestDuringABlockIsWithheld() throws Exception {
+		UUID ana = this.wallet.openAccount("Block Racer");
+		this.wallet.openAccount("Block Goal");
+		UUID asker = this.wallet.userId("Block Racer");
+		UUID blocker = this.wallet.userId("Block Goal");
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<MvcTestResult> request = this.tx.execute((status) -> {
+				this.users.lock(blocker);
+				Future<MvcTestResult> waiting = executor
+					.submit(() -> this.wallet.askForMoney(newKey(), ana, "Block Goal", "100.00", ""));
+				waitUntilSomeoneIsBlockedByThisTransaction(this.jdbc);
+				this.jdbc
+					.sql("INSERT INTO blocked_people (id, blocker_id, blocked_id, created_at) VALUES (?, ?, ?, now())")
+					.params(UUID.randomUUID(), blocker, asker)
+					.update();
+				return waiting;
+			});
+
+			assertThat(request.get()).hasStatus(HttpStatus.CREATED);
+		}
+		assertThat(idsOf("Block Goal", "toYou")).isEmpty();
+	}
+
+	@Test
+	void requestsAndABlockAtOnceLeaveNothingOpenForTheBlocker() {
+		UUID ana = this.wallet.openAccount("Block Storm");
+		this.wallet.openAccount("Block Shelter");
+		String request = ask(ana, "Block Shelter", "1.00", "");
+
+		List<Integer> statuses = IntStream.range(0, 5)
+			.parallel()
+			.mapToObj((i) -> (i == 2) ? block("Block Shelter", request)
+					: this.wallet.askForMoney(newKey(), ana, "Block Shelter", "1.00", ""))
+			.map((result) -> result.getResponse().getStatus())
+			.toList();
+
+		assertThat(statuses).containsExactly(201, 201, 204, 201, 201);
+		assertThat(idsOf("Block Shelter", "toYou")).isEmpty();
+	}
+
+	/**
+	 * A payment locks the accounts, then the payer. If a request, which locks the payer first, then waited
+	 * for the account of the person who asks, the two would wait for each other.
+	 */
+	@Test
+	void askingDoesNotWaitForAPaymentToTheSameAccount() throws Exception {
+		UUID ana = this.wallet.openAccount("Block Payee");
+		this.wallet.openAccount("Block Payer");
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			MvcTestResult asked = this.tx.execute((status) -> {
+				this.accounts.findAllForUpdate(List.of(ana));
+				Future<MvcTestResult> request = executor
+					.submit(() -> this.wallet.askForMoney(newKey(), ana, "Block Payer", "1.00", ""));
+				return getWithin(request, Duration.ofSeconds(4));
+			});
+
+			assertThat(asked).hasStatus(HttpStatus.CREATED);
+		}
+	}
+
 	/** Sends a second change that finds the request open, and then waits until the first one is committed. */
 	private MvcTestResult whileClosing(String requestId, String outcome, Callable<MvcTestResult> second)
 			throws Exception {
@@ -526,6 +748,32 @@ class MoneyRequestApiTest {
 
 	private MvcTestResult cancel(String person, String requestId) {
 		return this.wallet.deleteWithToken(this.wallet.tokenOf(person), REQUESTS + "/" + requestId);
+	}
+
+	private MvcTestResult block(String person, String requestId) {
+		return this.wallet.postWithToken(this.wallet.tokenOf(person), REQUESTS + "/" + requestId + "/block", "{}");
+	}
+
+	private static MvcTestResult getWithin(Future<MvcTestResult> result, Duration time) {
+		try {
+			return result.get(time.toMillis(), TimeUnit.MILLISECONDS);
+		}
+		catch (Exception ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	private List<String> idsOf(String person, String list) {
+		return JsonPath.read(body(this.wallet.getAs(person, REQUESTS)), "$." + list + "[*].id");
+	}
+
+	/** What became of the requests by this person, newest first. */
+	private List<String> statusesOf(String person) {
+		return JsonPath.read(body(this.wallet.getAs(person, REQUESTS)), "$.byYou[*].status");
+	}
+
+	private static Set<String> fieldsOf(MvcTestResult result) {
+		return JsonPath.<Map<String, Object>>read(body(result), "$").keySet();
 	}
 
 	private String ask(UUID accountId, String payer, String amount, String note) {
