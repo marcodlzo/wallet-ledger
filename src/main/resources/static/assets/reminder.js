@@ -1,6 +1,7 @@
+import { showSent } from './ask.js';
 import { confirmOnce } from './confirm.js';
 import { render, show } from './dom.js';
-import { showDay, showPesos, showTime } from './format.js';
+import { showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { showReceipt } from './payment.js';
 
 const TEXTS = {
@@ -15,6 +16,12 @@ const TEXTS = {
     advice: 'Look for it in the latest entries first. If it is not there, trying again adds the money now. '
       + 'Dismiss this if it is there, or if the customer has their cash back.',
     label: (amount) => `Cash in ${amount}`,
+  },
+  ask: {
+    title: 'Check your last request for money',
+    advice: 'Look for it in your requests first. If it is not there, trying again sends it now. '
+      + 'Dismiss this if it is there, or if you no longer want to send it.',
+    label: () => 'Send request',
   },
 };
 
@@ -39,7 +46,7 @@ export function showReminder(slot, unfinished, { onDone, onClose }) {
     title,
     advice,
     amount,
-    person: name ?? '',
+    person: name ?? showMobileNumber(body.mobileNumber),
     note: body.note ?? '',
     date: `${showDay(sentAt)}, ${showTime(sentAt)}`,
   });
@@ -55,7 +62,11 @@ export function showReminder(slot, unfinished, { onDone, onClose }) {
     send: () => unfinished.send(payment),
     forget: unfinished.forget,
     onDone(result) {
-      showReceipt(slot, { onClose }, result, name);
+      if (kind === 'ask') {
+        showSent(slot, result, onClose);
+      } else {
+        showReceipt(slot, { onClose }, result, name);
+      }
       onDone(result);
     },
     onBack: onClose,
