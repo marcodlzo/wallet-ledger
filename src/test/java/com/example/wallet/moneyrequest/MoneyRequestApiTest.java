@@ -81,6 +81,22 @@ class MoneyRequestApiTest {
 	}
 
 	@Test
+	void aRequestWithAnEmojiCanBeRetriedButHalfAnEmojiIsRefused() {
+		UUID ana = this.wallet.openAccount("Request Emoji");
+		this.wallet.openAccount("Asked Emoji");
+		String key = newKey();
+		MvcTestResult first = this.wallet.askForMoney(key, ana, "Asked Emoji", "250.00", "Merienda 😀");
+
+		MvcTestResult retry = this.wallet.askForMoney(key, ana, "Asked Emoji", "250.00", "Merienda 😀");
+		MvcTestResult half = this.wallet.askForMoney(newKey(), ana, "Asked Emoji", "250.00", "Merienda \\ud83d");
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(read(retry, "$.id")).isEqualTo(read(first, "$.id"));
+		assertThat(half).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(listOf("Asked Emoji", "toYou")).hasSize(1);
+	}
+
+	@Test
 	void aRequestIsOpenForSevenDays() {
 		UUID ana = this.wallet.openAccount("Request Week");
 		this.wallet.openAccount("Asked Week");

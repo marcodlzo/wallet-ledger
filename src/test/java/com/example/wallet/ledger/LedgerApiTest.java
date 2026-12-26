@@ -277,6 +277,33 @@ class LedgerApiTest {
 	}
 
 	@Test
+	void aPaymentWithAnEmojiCanBeRetried() {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+		String key = newKey();
+		MvcTestResult first = this.wallet.transferWithNote(key, ana, ben, "30.00", "Salamat \\ud83d\\ude00");
+
+		MvcTestResult retry = this.wallet.transferWithNote(key, ana, ben, "30.00", "Salamat 😀");
+
+		assertThat(retry).hasStatus(HttpStatus.CREATED);
+		assertThat(read(retry, "$.transactionId")).isEqualTo(read(first, "$.transactionId"));
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("70.00");
+		assertThat(read(this.wallet.getAs("Ben", "/api/accounts/" + ben + "/entries"), "$.items[0].note"))
+			.isEqualTo("Salamat 😀");
+	}
+
+	/** It would not be stored as it was sent, so a retry would look like a different payment. */
+	@ParameterizedTest
+	@ValueSource(strings = { "Salamat \\ud83d", "\\ude00 Salamat", "\\ude00\\ud83d" })
+	void rejectsANoteWithHalfAnEmoji(String note) {
+		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
+		UUID ben = this.wallet.openAccount("Ben");
+
+		assertThat(this.wallet.transferWithNote(newKey(), ana, ben, "30.00", note)).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(this.wallet.balanceOf(ana)).isEqualTo("100.00");
+	}
+
+	@Test
 	void theSameKeyWithAnotherNoteIsADifferentRequest() {
 		UUID ana = this.wallet.openAccountWith("Ana", "100.00");
 		UUID ben = this.wallet.openAccount("Ben");

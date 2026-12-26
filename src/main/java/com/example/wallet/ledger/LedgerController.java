@@ -39,6 +39,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 class LedgerController {
 
+	/**
+	 * No control characters, and no half of a character that takes two, such as an emoji. The database
+	 * would change such a half, and then a retry would look like a different request.
+	 */
+	private static final String STORABLE_TEXT = "[^\\p{Cntrl}\\p{Cs}]*";
+
 	private static final Limit RECENT = Limit.of(5);
 
 	private final LedgerService ledger;
@@ -99,7 +105,7 @@ class LedgerController {
 
 	record TransferRequest(@NotNull UUID fromAccountId, @NotNull UUID toAccountId,
 			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
-			@Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*") String note) {
+			@Size(max = 100) @Pattern(regexp = STORABLE_TEXT) String note) {
 	}
 
 	/** The number is not a secret here: only people whose number the user had to enter are listed. */
