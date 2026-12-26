@@ -46,6 +46,9 @@ class MoneyRequest {
 
 	private Instant closedAt;
 
+	/** The payer had blocked the requester, so only the requester can see it. */
+	private boolean withheld;
+
 	protected MoneyRequest() {
 	}
 
@@ -61,6 +64,10 @@ class MoneyRequest {
 		this.status = Status.OPEN;
 		this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 		this.expiresAt = this.createdAt.plus(lifetime);
+	}
+
+	void withhold() {
+		this.withheld = true;
 	}
 
 	/** Tells a retry from a different request that uses the same key by mistake. */
