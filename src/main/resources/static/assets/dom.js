@@ -1,3 +1,5 @@
+import { placeChanged } from './back.js';
+
 /**
  * Copies a template from index.html. Values are always set as text, never as HTML, so a
  * person named "<script>" is only a person with an odd name.
@@ -22,13 +24,19 @@ let held = null;
  */
 export function hold(view) {
   held = view;
+  placeChanged();
 }
 
 /** Lets the view go, or any view if none is given. */
 export function release(view = held) {
   if (held === view) {
     held = null;
+    placeChanged();
   }
+}
+
+export function isHolding(container) {
+  return held !== null && container.contains(held);
 }
 
 const reasonsToStay = [() => held !== null];
@@ -46,7 +54,7 @@ window.addEventListener('beforeunload', (event) => {
 
 /** Returns false if a view in the container has to stay, and then points the person to it. */
 export function canReplace(container) {
-  if (!held || !container.contains(held)) {
+  if (!isHolding(container)) {
     return true;
   }
   if (held.querySelector('.notice').hidden) {
@@ -66,6 +74,7 @@ export function show(container, view) {
   }
   container.replaceChildren(view);
   view.querySelector('[tabindex="-1"]').focus();
+  placeChanged();
 }
 
 /**

@@ -1,4 +1,5 @@
 import { getCounterEntries, getCounterTotals } from './api.js';
+import { definePlace } from './back.js';
 import { deskOf } from './desk.js';
 import { canReplace, onAction, render, replaceRows, show, showNotice, whileBusy } from './dom.js';
 import { showAmount, showChange, showDay, showMobileNumber, showPesos, showTime, toIsoDay } from './format.js';
@@ -13,7 +14,19 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function showCounter(app, profile, navigation) {
   const view = render('counter-view', { mobileNumber: showMobileNumber(profile.mobileNumber) });
   const slot = view.querySelector('.desk');
-  const desk = deskOf(slot, () => modes[currentMode]());
+  const desk = deskOf(slot, {
+    // Both modes start with a form, and everything after it is something else.
+    isAtRest: (part) => part.matches('form'),
+    showRest: () => modes[currentMode](),
+  });
+  definePlace(view, {
+    depth: desk.depth,
+    back() {
+      if (canReplace(slot)) {
+        desk.close();
+      }
+    },
+  });
   const unfinished = unfinishedOf(profile.id);
   const drawerPart = view.querySelector('.drawer-part');
   const drawer = drawerPart.querySelector('.drawer');

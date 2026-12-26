@@ -3330,6 +3330,207 @@ class WebAppTest {
 		assertThat(button("Send money")).isFocused();
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "Cash in, Cash in", "Statement, Download a statement", "Send money, Send money",
+			"Ask for money, Ask for money", "Cash out, Cash out", "Security, Security" })
+	void theBackButtonReturnsToTheWalletBeforeItLeaves(String elsewhere, String title) {
+		String person = "Back " + elsewhere;
+		this.wallet.openAccountWith(person, "100.00");
+		logInAs(person);
+		assertThat(balance()).isVisible();
+		String address = this.page.url();
+		button(elsewhere).click();
+		assertThat(heading(title)).isVisible();
+		assertThat(this.page.url()).isEqualTo(address);
+		assertThat(this.page.evaluate("JSON.stringify(history.state)")).isEqualTo("{\"depth\":1}");
+
+		this.page.goBack();
+
+		assertThat(button("Send money")).isVisible();
+		assertThat(balance()).hasText("₱100.00");
+		assertTheBackButtonLeaves();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "Statement, Close", "Security, Back to wallet" })
+	void theBackButtonLeavesAtOnceAfterSomethingWasClosed(String elsewhere, String close) {
+		String person = "Closed " + elsewhere;
+		this.wallet.openAccountWith(person, "100.00");
+		logInAs(person);
+		for (int i = 0; i < 2; i++) {
+			button(elsewhere).click();
+			button(close).click();
+			assertThat(button("Send money")).isVisible();
+		}
+
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonReturnsToTheFormUnderAnEntry() {
+		this.wallet.openAccountWith("Back Form", "100.00");
+		logInAs("Back Form");
+		button("Send money").click();
+		field("Amount").fill("12.");
+		button("Cash in").click();
+		assertThat(heading("Cash in")).isVisible();
+
+		this.page.goBack();
+		assertThat(field("Amount")).hasValue("12.");
+		assertThat(button("Cash in")).isFocused();
+		this.page.goBack();
+
+		assertThat(button("Send money")).isFocused();
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonDoesNotBringBackAPaymentThatWasMade() {
+		UUID account = this.wallet.openAccountWith("Back Payer", "100.00");
+		this.wallet.openAccount("Friend");
+		logInAs("Back Payer");
+		button("Send money").click();
+		enterPayment("Friend", "20");
+		button("Send ₱20.00").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+
+		this.page.goBack();
+		assertThat(button("Send money")).isVisible();
+		this.page.goForward();
+		this.page.waitForTimeout(200);
+
+		assertThat(button("Send money")).isVisible();
+		assertThat(this.page.getByText("Posted", exact())).hasCount(0);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("80.00");
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonDoesNotDropAPaymentWithAnUnknownResult() {
+		UUID account = this.wallet.openAccountWith("Back Unsure", "500.00");
+		this.wallet.openAccount("Friend");
+		List<String> keys = new ArrayList<>();
+		List<Route> held = holdTheFirstReplyTo(PAYMENTS, keys);
+		logInAs("Back Unsure");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		this.page.waitForCondition(() -> !held.isEmpty());
+
+		this.page.goBack();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Wait for the answer");
+		held.getFirst().abort();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		for (int i = 0; i < 2; i++) {
+			this.page.goBack();
+			assertThat(heading("Check the details")).isFocused();
+		}
+		button("Try again").click();
+
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(keys).hasSize(2);
+		assertThat(keys.getFirst()).isEqualTo(keys.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+		this.page.goBack();
+		assertThat(button("Send money")).isVisible();
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonReturnsToTheCounterBeforeItLeaves() {
+		cashInAsNewAgent("Back Agent", 1);
+		assertThat(heading("Counter")).isVisible();
+		button("Cash out").click();
+		field("Code").fill("123");
+		button("Take back ₱1.00 from Ba••• C.").click();
+		assertThat(heading("Take back this cash-in?")).isVisible();
+		this.page.goBack();
+		assertThat(field("Code")).hasValue("123");
+
+		button("Cash in").click();
+		enterPayment("Back Agent's Customer", "300");
+		assertThat(heading("Check the details")).isVisible();
+		this.page.goBack();
+		assertThat(heading("Cash in for a customer")).isFocused();
+
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonDoesNotDropACashOutWithAnUnknownResult() {
+		UUID account = this.wallet.openAccountWith("Back Taker", "1000.00");
+		String code = WalletApi.read(this.wallet.cashOutCodeAs("Back Taker", account, "400.00"), "$.code");
+		loseTheFirstReplyTo("**/api/cash-outs");
+		cashInAsNewAgent("Back Cashier", 0);
+		assertThat(heading("Counter")).isVisible();
+		enterCode("Back Taker", code);
+		assertThat(button("Try again")).isVisible();
+
+		this.page.goBack();
+		assertThat(heading("Cash out for a customer")).isFocused();
+		button("Try again").click();
+
+		assertThat(this.page.getByText("Give ₱400.00 to Ba••• T.")).isVisible();
+	}
+
+	@Test
+	void theBackAndForwardButtonsShowNothingAfterALogout() {
+		this.wallet.openAccountWith("Back Leaver", "123.00");
+		this.wallet.openAccountWith("Back Next", "45.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Back Leaver");
+		button("Cash in").click();
+		button("Log out").click();
+		assertThat(heading("Log in")).isVisible();
+		this.page.waitForFunction("!history.state?.depth");
+		this.page.goForward();
+		assertThat(heading("Log in")).isVisible();
+
+		logInAs("Back Leaver");
+		button("Security").click();
+		assertThat(heading("Security")).isVisible();
+		letTheLoginGoIdle();
+		logInAs("Back Next");
+		assertThat(balance()).hasText("₱45.00");
+		this.page.waitForFunction("!history.state?.depth");
+		this.page.goForward();
+		this.page.waitForTimeout(200);
+
+		assertThat(balance()).hasText("₱45.00");
+		assertThat(button("Send money")).isVisible();
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonLeavesAtOnceAfterAReloadOfTheSecurityPage() {
+		this.wallet.openAccountWith("Back Reloader", "100.00");
+		logInAs("Back Reloader");
+		button("Security").click();
+		assertThat(heading("Security")).isVisible();
+		this.page.reload();
+		assertThat(button("Send money")).isVisible();
+
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonOnSecurityWorksAgainAfterALostConnection() {
+		this.wallet.openAccountWith("Back Refused", "100.00");
+		logInAs("Back Refused");
+		button("Security").click();
+		assertThat(heading("Security")).isVisible();
+		this.page.route("**/api/me", Route::abort);
+		this.page.goBack();
+		assertThat(heading("Can’t reach the server")).isVisible();
+		this.page.unroute("**/api/me");
+
+		button("Try again").click();
+
+		assertThat(balance()).hasText("₱100.00");
+		assertTheBackButtonLeaves();
+	}
+
 	@Test
 	void theListStaysCompleteWhenMoneyArrivesWhileReadingOlderEntries() {
 		UUID account = this.wallet.openAccount("Busy");
@@ -3642,6 +3843,14 @@ class WebAppTest {
 	private void reloadAnyway() {
 		this.page.onceDialog(Dialog::accept);
 		this.page.reload();
+	}
+
+	/** The page before the wallet was an empty one. */
+	private void assertTheBackButtonLeaves() {
+		// The page goes back by itself when something is closed, which takes a moment.
+		this.page.waitForFunction("!history.state?.depth");
+		this.page.goBack();
+		assertThat(this.page.url()).isEqualTo("about:blank");
 	}
 
 	/** Reloads the page in any case. */
