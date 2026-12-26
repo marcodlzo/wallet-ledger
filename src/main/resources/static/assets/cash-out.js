@@ -1,4 +1,5 @@
 import { cancelCashOutCode, createCashOutCode, getCashOutCodeStatus } from './api.js';
+import { digitsOf } from './digits.js';
 import { hold, onAction, release, render, show, showFieldErrors, showNotice, whileBusy } from './dom.js';
 import { onSubmit } from './form.js';
 import { AMOUNT_ERROR, parseAmount, showPesos, showTime } from './format.js';
@@ -127,10 +128,10 @@ export function showCode(slot, { id, code, amount, expiresAt }, { onEnded, onClo
     }
   }));
   show(slot, view);
-  // The customer may stand in a queue, but only needs the page there if it has the digits.
+  // The customer may stand in a queue, but only needs the page there if it has the digits. Also after
+  // this slip is closed, because they can open it again.
   if (code) {
-    // The button to cancel is there for as long as the code may work.
-    waitUntil(expiresAt, () => view.isConnected && !cancel.hidden);
+    waitUntil(expiresAt, () => digitsOf(id) !== undefined);
   }
   watch(view, id, handlers);
 }

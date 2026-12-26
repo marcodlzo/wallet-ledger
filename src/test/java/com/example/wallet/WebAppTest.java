@@ -754,7 +754,8 @@ class WebAppTest {
 		button("Done").click();
 
 		if (way.equals("Idle")) {
-			letTheLoginGoIdle();
+			// Longer than the code works.
+			letTheLoginGoIdle(11);
 		}
 		else {
 			button("Log out").click();
@@ -765,6 +766,44 @@ class WebAppTest {
 		assertThat(heading("Your cash-out code")).isVisible();
 		assertThat(this.page.locator(".cash-code")).isHidden();
 		assertThat(asksBeforeAReload()).isFalse();
+	}
+
+	/** The customer stands in a queue, and may have closed the slip. */
+	@Test
+	void theDigitsOfAClosedCodeOutliveTheIdleLimit() {
+		this.wallet.openAccountWith("Digits Queue", "1000.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Digits Queue");
+		String code = getCode();
+		button("Done").click();
+		assertThat(viewCode()).isVisible();
+
+		this.page.clock().runFor(6 * 60_000);
+		viewCode().click();
+
+		assertThat(this.page.locator(".cash-code")).hasText(shown(code));
+	}
+
+	/** The server then ends no login, and also not the code. */
+	@Test
+	void theDigitsOfACodeStayAfterLoggingOutADeviceThatIsAlreadyGone() {
+		this.wallet.openAccountWith("Digits Laptop", "1000.00");
+		logInAs("Digits Laptop");
+		// Not a login of the server any more, but still in a list from before.
+		String session = "{\"id\":\"00000000-0000-4000-8000-000000000000\",\"device\":\"Laptop\","
+				+ "\"createdAt\":\"2026-12-24T00:00:00Z\",\"current\":false}";
+		String code = getCode();
+		this.page.route("**/api/sessions", (route) -> route.fulfill(new Route.FulfillOptions()
+			.setContentType("application/json").setBody("[" + session + "]")));
+		button("Security").click();
+		Locator logOutDevice = this.page.locator(".devices").getByRole(AriaRole.BUTTON);
+		this.page.waitForResponse("**/api/sessions/*", logOutDevice::click);
+		button("Back to wallet").click();
+
+		viewCode().click();
+
+		assertThat(this.page.locator(".cash-code")).hasText(shown(code));
 	}
 
 	@Test
@@ -3916,8 +3955,12 @@ class WebAppTest {
 
 	/** The computer slept, so nobody used the page for a while. Needs the clock of the test. */
 	private void letTheLoginGoIdle() {
+		letTheLoginGoIdle(6);
+	}
+
+	private void letTheLoginGoIdle(int minutes) {
 		long now = ((Number) this.page.evaluate("Date.now()")).longValue();
-		this.page.clock().setSystemTime(now + 6 * 60_000);
+		this.page.clock().setSystemTime(now + minutes * 60_000);
 		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
 		assertThat(heading("Log in")).isVisible();
 	}
