@@ -145,7 +145,7 @@ class WebAppTest {
 		button("Copy your mobile number").click();
 
 		assertThat(this.page.getByText("Copied", exact())).isVisible();
-		assertThat(this.page.getByRole(AriaRole.STATUS)).hasText("Your mobile number is copied.");
+		assertThat(status("Your mobile number is copied.")).hasCount(1);
 		assertThat(this.page.evaluate("navigator.clipboard.readText()"))
 			.isEqualTo(local(this.wallet.mobileNumberOf("Number Sharer")).replace(" ", ""));
 	}
@@ -2749,7 +2749,7 @@ class WebAppTest {
 		assertThat(entries()).hasCount(1);
 
 		this.page.getByLabel("Show").selectOption("Money out");
-		assertThat(this.page.getByText("No entries of this kind")).isVisible();
+		assertThat(this.page.locator(".empty").getByText("No entries of this kind")).isVisible();
 		assertThat(entries()).hasCount(0);
 
 		this.wallet.transfer(WalletApi.newKey(), account, friend, "30.00");
@@ -2762,6 +2762,47 @@ class WebAppTest {
 	}
 
 	@Test
+	void screenReadersHearThatTheWalletIsRefreshed() {
+		UUID account = this.wallet.openAccountWith("Refresh Listener", "1000.00");
+		logInAs("Refresh Listener");
+		assertThat(balance()).hasText("₱1,000.00");
+		this.wallet.cashIn(WalletApi.newKey(), account, "5.00");
+
+		// Nobody asked for this refresh, so it must not interrupt.
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+		assertThat(balance()).hasText("₱1,005.00");
+		assertThat(status("Up to date")).hasCount(0);
+
+		button("Refresh").click();
+		assertThat(status("Up to date. Balance ₱1,005.00.")).hasCount(1);
+		assertThat(button("Refresh")).isFocused();
+
+		this.page.route("**/entries?*", Route::abort);
+		button("Refresh").click();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Can’t reach the server");
+		assertThat(status("Up to date")).hasCount(0);
+	}
+
+	@Test
+	void screenReadersHearHowManyEntriesTheFilterShows() {
+		UUID account = this.wallet.openAccount("Filter Listener");
+		for (int i = 0; i < 21; i++) {
+			this.wallet.cashIn(WalletApi.newKey(), account, "1.00");
+		}
+		logInAs("Filter Listener");
+		assertThat(entries()).hasCount(20);
+
+		this.page.getByLabel("Show").selectOption("Money out");
+		assertThat(status("No entries of this kind.")).hasCount(1);
+		this.page.getByLabel("Show").selectOption("Money in");
+		assertThat(status("20 entries")).hasCount(1);
+
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Friend"), "3.00");
+		this.page.getByLabel("Show").selectOption("Money out");
+		assertThat(status("1 entry")).hasCount(1);
+	}
+
+	@Test
 	void aSlowAnswerForTheOldFilterIsIgnored() {
 		this.wallet.openAccountWith("Fast Clicker", "100.00");
 		logInAs("Fast Clicker");
@@ -2771,7 +2812,7 @@ class WebAppTest {
 
 		this.page.getByLabel("Show").selectOption("Money in");
 		this.page.getByLabel("Show").selectOption("Money out");
-		assertThat(this.page.getByText("No entries of this kind")).isVisible();
+		assertThat(this.page.locator(".empty").getByText("No entries of this kind")).isVisible();
 		this.page.waitForResponse("**/entries?direction=IN", () -> held.forEach(Route::resume));
 		this.page.waitForTimeout(200);
 
@@ -3245,6 +3286,11 @@ class WebAppTest {
 
 	private Locator blockedPeople() {
 		return this.page.locator(".blocked").getByRole(AriaRole.LISTITEM);
+	}
+
+	/** What screen readers say without moving the focus. */
+	private Locator status(String message) {
+		return this.page.getByRole(AriaRole.STATUS).filter(new Locator.FilterOptions().setHasText(message));
 	}
 
 	private Locator password() {

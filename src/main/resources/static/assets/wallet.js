@@ -35,6 +35,7 @@ export async function showWallet(app, profile, navigation) {
   let timesAskedForCode = 0;
   const endedCodes = new Set();
   const unfinished = unfinishedOf(profile.id);
+  let statusTimer;
 
   const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, {
     onClose: () => leaveDesk(findButton(entry) ?? send),
@@ -164,6 +165,29 @@ export async function showWallet(app, profile, navigation) {
     revealNotice(view);
   }
 
+  /** Tells screen readers what everyone else sees change. Goes away again before it is out of date. */
+  function announce(message) {
+    const status = view.querySelector('.entries-status');
+    status.textContent = message;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { status.textContent = ''; }, 5000);
+  }
+
+  async function refreshOnRequest() {
+    announce('');
+    await refreshAll();
+    announce(`Up to date. Balance ${showPesos(account.balance)}.`);
+  }
+
+  async function applyFilter() {
+    const asked = direction.value;
+    announce('');
+    await refreshEntries();
+    if (asked === direction.value) {
+      announce(describeCount(shown.size, asked));
+    }
+  }
+
   const refreshAll = () => Promise.all([
     refreshBalance(), refreshEntries(), refreshRequests(), refreshOpenCode(),
   ]);
@@ -230,7 +254,7 @@ export async function showWallet(app, profile, navigation) {
     // The rows on the page are still those of the old filter, so nothing can be added to them.
     oldest = undefined;
     older.hidden = true;
-    loadFromList(refreshEntries);
+    loadFromList(applyFilter);
   });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
@@ -242,7 +266,7 @@ export async function showWallet(app, profile, navigation) {
     checkAmount, onCreated: onCodeCreated, onEnded: onCodeEnded, onClose: clearDesk,
   }));
   onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
-  onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, () => loadFromList(refreshAll)));
+  onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, () => loadFromList(refreshOnRequest)));
   onAction(view, 'older', () => whileBusy(older, () => loadFromList(loadOlderEntries)));
   onAction(view, 'send', () => startPayment(desk, {
     title: 'Send money',
@@ -299,6 +323,13 @@ function describeRemaining(amount) {
   return centavos(amount) === 0n
     ? 'You have reached your daily limit. You can send money again after midnight.'
     : `You can send up to ${showPesos(amount)} more today.`;
+}
+
+function describeCount(count, direction) {
+  if (count === 0) {
+    return direction === 'BOTH' ? 'No entries yet.' : 'No entries of this kind.';
+  }
+  return count === 1 ? '1 entry' : `${count} entries`;
 }
 
 function toRow(entry, open) {
