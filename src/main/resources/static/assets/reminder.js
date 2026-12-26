@@ -1,0 +1,65 @@
+import { confirmOnce } from './confirm.js';
+import { render, show } from './dom.js';
+import { showDay, showPesos, showTime } from './format.js';
+import { showReceipt } from './payment.js';
+
+const TEXTS = {
+  transfer: {
+    title: 'Check your last payment',
+    advice: 'Look for it in your entries first. If it is not there, trying again sends it now. '
+      + 'Dismiss this if it is there, or if you no longer want to send it.',
+    label: (amount) => `Send ${amount}`,
+  },
+};
+
+/**
+ * Shows what this person sent before they left the page without knowing the result. They can send
+ * the same request again, or dismiss it.
+ *
+ * @param unfinished see unfinishedOf
+ * @param onDone called after it went through
+ * @param onClose called when the person leaves this step
+ * @returns whether there is anything to show
+ */
+export function showReminder(slot, unfinished, { onDone, onClose }) {
+  const payment = unfinished.find();
+  if (!payment) {
+    return false;
+  }
+  const { kind, key, name, sentAt, body } = payment;
+  const { title, advice, label } = TEXTS[kind];
+  const amount = showPesos(body.amount);
+  const view = render('unfinished-review', {
+    title,
+    advice,
+    amount,
+    person: name ?? '',
+    note: body.note ?? '',
+    date: `${showDay(sentAt)}, ${showTime(sentAt)}`,
+  });
+  view.querySelector('[data-field="note"]').hidden = !body.note;
+  const dismiss = () => {
+    unfinished.forget(key);
+    onClose();
+  };
+  confirmOnce(view, {
+    label: label(amount),
+    unansweredKey: key,
+    leaveLabel: 'Dismiss',
+    send: () => unfinished.send(payment),
+    forget: unfinished.forget,
+    onDone(result) {
+      showReceipt(slot, { onClose }, result, name);
+      onDone(result);
+    },
+    onBack: onClose,
+    onClose: dismiss,
+    explain: (error) => `This did not go through. ${explain(error)}`,
+  });
+  show(slot, view);
+  return true;
+}
+
+function explain(error) {
+  return error.title === 'Insufficient funds' ? 'Your balance is too low.' : `${error.message.replace(/\.$/, '')}.`;
+}

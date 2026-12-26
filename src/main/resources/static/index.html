@@ -573,6 +573,24 @@
     </div>
   </template>
 
+  <template id="unfinished-review">
+    <div class="slip">
+      <h2 tabindex="-1" data-text="title"></h2>
+      <dl>
+        <div><dt>To</dt><dd data-text="person"></dd></div>
+        <div><dt>Amount</dt><dd class="slip-amount" data-text="amount"></dd></div>
+        <div data-field="note"><dt>Note</dt><dd data-text="note"></dd></div>
+        <div><dt>Date</dt><dd data-text="date"></dd></div>
+      </dl>
+      <p class="aside" data-text="advice"></p>
+      <p class="notice" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="primary" data-action="confirm"></button>
+        <button type="button" class="secondary" data-action="back">Close</button>
+      </div>
+    </div>
+  </template>
+
   <template id="reversal-review">
     <div class="slip">
       <h2 tabindex="-1">Take back this cash-in?</h2>
