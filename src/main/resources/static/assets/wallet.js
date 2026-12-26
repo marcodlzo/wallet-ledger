@@ -36,6 +36,10 @@ export async function showWallet(app, profile, navigation) {
   const endedCodes = new Set();
   const unfinished = unfinishedOf(profile.id);
   let statusTimer;
+  let timesAskedForBalance = 0;
+  let balanceIsFrom = 0;
+  // What can still be sent today, once the open form knows it.
+  let remainingToday = null;
 
   const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, {
     onClose: () => leaveDesk(findButton(entry) ?? send),
@@ -47,10 +51,21 @@ export async function showWallet(app, profile, navigation) {
   }
 
   async function refreshBalance() {
-    account = await getAccount(account.id);
+    timesAskedForBalance += 1;
+    const asked = timesAskedForBalance;
+    const answer = await getAccount(account.id);
+    if (asked < balanceIsFrom) {
+      return;
+    }
+    balanceIsFrom = asked;
+    account = answer;
     const amount = view.querySelector('.balance-amount');
     amount.textContent = showPesos(account.balance);
     amount.classList.toggle('is-long', amount.textContent.length > 12);
+    const sentence = desk.querySelector('[data-text="limit"]');
+    if (sentence && remainingToday) {
+      sentence.textContent = describeMostToSend(account.balance, remainingToday);
+    }
   }
 
   function remember(items) {
@@ -174,8 +189,13 @@ export async function showWallet(app, profile, navigation) {
   }
 
   async function refreshOnRequest() {
+    const asked = direction.value;
     announce('');
     await refreshAll();
+    // The filter has its own news.
+    if (asked !== direction.value) {
+      return;
+    }
     announce(`Up to date. Balance ${showPesos(account.balance)}.`);
   }
 
@@ -184,7 +204,7 @@ export async function showWallet(app, profile, navigation) {
     announce('');
     await refreshEntries();
     if (asked === direction.value) {
-      announce(describeCount(shown.size, asked));
+      announce(describeCount(shown.size, asked, !older.hidden));
     }
   }
 
@@ -282,10 +302,11 @@ export async function showWallet(app, profile, navigation) {
       return errors;
     },
     async describeLimit() {
-      const [{ remaining }] = await Promise.all([getTransferLimit(), refreshBalance()]);
-      return centavos(account.balance) < centavos(remaining)
-        ? describeBalance(account.balance)
-        : describeRemaining(remaining);
+      remainingToday = null;
+      // Without an answer about the balance, the last known one has to do.
+      const [{ remaining }] = await Promise.all([getTransferLimit(), refreshBalance().catch(() => {})]);
+      remainingToday = remaining;
+      return describeMostToSend(account.balance, remaining);
     },
     offersRecent: true,
     takesNote: true,
@@ -313,6 +334,10 @@ export async function showWallet(app, profile, navigation) {
   });
 }
 
+function describeMostToSend(balance, remaining) {
+  return centavos(balance) < centavos(remaining) ? describeBalance(balance) : describeRemaining(remaining);
+}
+
 function describeBalance(amount) {
   return centavos(amount) === 0n
     ? 'Your wallet is empty. Add money at a cash-in counter first.'
@@ -325,9 +350,12 @@ function describeRemaining(amount) {
     : `You can send up to ${showPesos(amount)} more today.`;
 }
 
-function describeCount(count, direction) {
+function describeCount(count, direction, hasOlder) {
   if (count === 0) {
     return direction === 'BOTH' ? 'No entries yet.' : 'No entries of this kind.';
+  }
+  if (hasOlder) {
+    return `The latest ${count} entries`;
   }
   return count === 1 ? '1 entry' : `${count} entries`;
 }
