@@ -33,17 +33,31 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 			""")
 	List<Counterparty> findCounterparties(UUID accountId, Collection<UUID> transactionIds);
 
-	/** Entries of one account from start until just before end. The person is null for a cash-in. */
+	/** The first and last entry of one account from start until just before end. An empty range if there are none. */
 	@Query("""
-			select t.id as transactionId, t.type as type, t.createdAt as createdAt, t.note as note,
-			       e.amount as amount, e.balanceAfter as balanceAfter, u as person
+			select coalesce(min(e.id), 1) as firstId, coalesce(max(e.id), 0) as lastId
 			from LedgerEntry e join e.transaction t
+			where e.accountId = :accountId and t.createdAt >= :start and t.createdAt < :end
+			""")
+	EntryRange findRange(UUID accountId, Instant start, Instant end);
+
+	/**
+	 * The next 1000 entries of one account in this range. The person is null for a cash-in. The entries are
+	 * picked before the joins. Otherwise PostgreSQL may join the whole rest of a long range for each part.
+	 */
+	@Query("""
+			select e.id as entryId, t.id as transactionId, t.type as type, t.createdAt as createdAt, t.note as note,
+			       e.amount as amount, e.balanceAfter as balanceAfter, u as person
+			from (select p.id as id from LedgerEntry p
+			      where p.accountId = :accountId and p.id between :firstId and :lastId
+			      order by p.id
+			      limit 1000) part
+			join LedgerEntry e on e.id = part.id join e.transaction t
 			join LedgerEntry other on other.transaction = t and other.accountId <> e.accountId
 			join Account a on a.id = other.accountId left join User u on u.id = a.ownerId
-			where e.accountId = :accountId and t.createdAt >= :start and t.createdAt < :end
 			order by e.id
 			""")
-	List<StatementLine> findOldestFirst(UUID accountId, Instant start, Instant end);
+	List<StatementLine> findOldestFirst(UUID accountId, long firstId, long lastId);
 
 	/**
 	 * The people this user sent money to, starting with the last one. Only the last 200 transfers count, because
@@ -103,7 +117,17 @@ interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> {
 
 	}
 
+	interface EntryRange {
+
+		long getFirstId();
+
+		long getLastId();
+
+	}
+
 	interface StatementLine {
+
+		long getEntryId();
 
 		UUID getTransactionId();
 

@@ -3,9 +3,16 @@ package com.example.wallet;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -13,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
@@ -3126,6 +3134,42 @@ class WebAppTest {
 
 		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Can’t reach the server");
 		assertThat(downloads).isEmpty();
+	}
+
+	/** The server closes the connection if it can't read the rest. The last chunk, which marks the end, is missing. */
+	@Test
+	void doesNotSaveHalfAStatement() throws IOException {
+		this.wallet.openAccountWith("Half Bookkeeper", "100.00");
+		List<Download> downloads = new ArrayList<>();
+		this.page.onDownload(downloads::add);
+		logInAs("Half Bookkeeper");
+		button("Statement").click();
+
+		try (ServerSocket server = new ServerSocket(0)) {
+			CompletableFuture<Void> answer = CompletableFuture.runAsync(() -> sendHalfAStatement(server));
+			this.page.route("**/statement?month=*", (route) -> route
+				.resume(new Route.ResumeOptions().setUrl("http://localhost:" + server.getLocalPort() + "/")));
+			button("Download").click();
+
+			assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Can’t reach the server");
+			assertThat(answer).succeedsWithin(Duration.ofSeconds(5));
+		}
+		assertThat(downloads).isEmpty();
+	}
+
+	private static void sendHalfAStatement(ServerSocket server) {
+		try (Socket socket = server.accept()) {
+			BufferedReader request = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+			while (!request.readLine().isEmpty()) {
+				// Only the end of the headers matters.
+			}
+			socket.getOutputStream()
+				.write("HTTP/1.1 200 OK\r\nContent-Type: text/csv\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nDate,Time,Detail\r\n"
+					.getBytes(StandardCharsets.UTF_8));
+		}
+		catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
 	}
 
 	@Test
