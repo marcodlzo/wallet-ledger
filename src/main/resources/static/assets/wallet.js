@@ -1,5 +1,5 @@
 import {
-  NoReplyError, cancelMoneyRequest, declineMoneyRequest, getAccount, getEntries, getMoneyRequests, getOpenCashOutCode,
+  NoReplyError, cancelMoneyRequest, getAccount, getEntries, getMoneyRequests, getOpenCashOutCode,
   getOrOpenAccount, getTransferLimit,
 } from './api.js';
 import { startAsking } from './ask.js';
@@ -14,7 +14,7 @@ import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
 import { showReminder } from './reminder.js';
-import { showRequests, startBlocking, startPayingRequest } from './requests.js';
+import { showRequests, startBlocking, startDeclining, startPayingRequest } from './requests.js';
 import { startStatement } from './statement.js';
 import { unfinishedOf } from './unfinished.js';
 
@@ -35,6 +35,7 @@ export async function showWallet(app, profile, navigation) {
     },
   });
   const send = view.querySelector('[data-action="send"]');
+  const confirmation = view.querySelector('.confirmation');
   const openCodeLine = view.querySelector('.open-code');
   const rows = view.querySelector('tbody');
   const older = view.querySelector('[data-action="older"]');
@@ -138,7 +139,15 @@ export async function showWallet(app, profile, navigation) {
         },
         onClose: closeDesk,
       })),
-      onDecline: ({ id }) => endRequest(() => declineMoneyRequest(id)),
+      onDecline: (request) => desk.open(() => startDeclining(slot, request, {
+        onDeclined() {
+          closeDesk();
+          // After the focus moved, so that screen readers don't skip it.
+          confirmation.textContent = `You declined to pay ${showPesos(request.amount)} to ${request.person}`
+            + (request.person.endsWith('.') ? '' : '.');
+        },
+        onClose: closeDesk,
+      })),
       onBlock: (request) => desk.open(() => startBlocking(slot, request, { onClose: closeDesk })),
       onCancel: ({ id }) => endRequest(() => cancelMoneyRequest(id)),
     });
@@ -307,6 +316,8 @@ export async function showWallet(app, profile, navigation) {
     older.hidden = true;
     loadFromList(applyFilter);
   });
+  // It is about the last thing that the person did, so it goes away with the next one.
+  view.addEventListener('click', () => { confirmation.textContent = ''; }, { capture: true });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
   onAction(view, 'ask', () => startAsking(slot, { accountId: account.id, mobileNumber: profile.mobileNumber }, {

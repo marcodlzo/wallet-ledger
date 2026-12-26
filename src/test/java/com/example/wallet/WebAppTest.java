@@ -2109,15 +2109,62 @@ class WebAppTest {
 	void aCustomerDeclinesARequest() {
 		this.wallet.openAccountWith("Web Decliner", "500.00");
 		UUID asker = this.wallet.openAccount("Web Hopeful");
-		this.wallet.askForMoney(WalletApi.newKey(), asker, "Web Decliner", "75.00", "");
+		this.wallet.askForMoney(WalletApi.newKey(), asker, "Web Decliner", "75.00", "Para sa <b>merienda</b>");
 		logInAs("Web Decliner");
 
 		button("Decline to pay ₱75.00 to We••• H.").click();
+		assertThat(heading("Decline this request?")).isFocused();
+		assertThat(this.page.locator(".desk")).containsText("Para sa <b>merienda</b>");
+		button("Not now").click();
+		assertThat(button("Send money")).isFocused();
+		assertThat(requests()).hasCount(1);
+		button("Decline to pay ₱75.00 to We••• H.").click();
+		button("Decline").click();
 
 		assertThat(heading("Requests")).isHidden();
+		assertThat(button("Send money")).isFocused();
+		assertThat(this.page.locator(".confirmation")).hasRole(AriaRole.STATUS);
+		assertThat(this.page.locator(".confirmation")).hasText("You declined to pay ₱75.00 to We••• H.");
+		button("Statement").click();
+		assertThat(this.page.locator(".confirmation")).isEmpty();
 		button("Log out").click();
 		logInAs("Web Hopeful");
 		assertThat(requests().first()).containsText("Declined");
+	}
+
+	@Test
+	void decliningWithALostReplyCanBeTriedAgain() {
+		this.wallet.openAccount("Web Doubter");
+		this.wallet.askForMoney(WalletApi.newKey(), this.wallet.openAccount("Web Waiter"), "Web Doubter", "75.00", "");
+		loseTheFirstReplyTo(REQUESTS + "/*/decline");
+		logInAs("Web Doubter");
+		button("Decline to pay ₱75.00 to We••• W.").click();
+		button("Decline").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("The server did not answer");
+		assertThat(this.page.locator(".confirmation")).isEmpty();
+		button("Try again").click();
+
+		assertThat(this.page.locator(".confirmation")).hasText("You declined to pay ₱75.00 to We••• W.");
+		assertThat(heading("Requests")).isHidden();
+	}
+
+	@Test
+	void aRequestThatWasCancelledInTheMeantimeIsNotDeclined() {
+		this.wallet.openAccount("Web Tardy");
+		UUID asker = this.wallet.openAccount("Web Fickle");
+		String request = WalletApi.read(
+				this.wallet.askForMoney(WalletApi.newKey(), asker, "Web Tardy", "75.00", ""), "$.id");
+		logInAs("Web Tardy");
+		button("Decline to pay ₱75.00 to We••• F.").click();
+		this.wallet.deleteWithToken(this.wallet.tokenOf("Web Fickle"), "/api/money-requests/" + request);
+
+		button("Decline").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("already paid, declined or cancelled");
+		button("Not now").click();
+		assertThat(heading("Requests")).isHidden();
+		assertThat(this.page.locator(".confirmation")).isEmpty();
 	}
 
 	@Test
@@ -2242,8 +2289,9 @@ class WebAppTest {
 		logInAs("Key Decliner");
 
 		button("Decline to pay ₱75.00 to Ke••• F.").press("Enter");
+		button("Decline").press("Enter");
 		assertThat(requests()).hasCount(1);
-		assertThat(heading("Requests")).isFocused();
+		assertThat(button("Send money")).isFocused();
 
 		button("Cancel your request for ₱20.00 to Ke••• F.").press("Enter");
 		assertThat(heading("Requests")).isHidden();
@@ -2253,11 +2301,11 @@ class WebAppTest {
 	@Test
 	void aRefreshOfTheRequestsLeavesTheKeyboardFocusElsewhere() {
 		UUID friend = this.wallet.openAccount("Key Asker");
-		this.wallet.openAccount("Key Reader");
-		this.wallet.askForMoney(WalletApi.newKey(), friend, "Key Reader", "75.00", "");
+		UUID account = this.wallet.openAccount("Key Reader");
+		this.wallet.askForMoney(WalletApi.newKey(), account, "Key Asker", "75.00", "");
 		logInAs("Key Reader");
-		Runnable answer = holdTheAnswerFrom(REQUESTS + "/*/decline",
-				() -> button("Decline to pay ₱75.00 to Ke••• A.").press("Enter"));
+		Runnable answer = holdTheAnswerFrom(REQUESTS + "/*",
+				() -> button("Cancel your request for ₱75.00 to Ke••• A.").press("Enter"));
 
 		button("Statement").focus();
 		answer.run();

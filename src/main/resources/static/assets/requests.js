@@ -1,4 +1,4 @@
-import { blockRequester, payMoneyRequest } from './api.js';
+import { blockRequester, declineMoneyRequest, payMoneyRequest } from './api.js';
 import { confirmOnce } from './confirm.js';
 import { render, replaceRows, show, whileBusy } from './dom.js';
 import { showDay, showPesos } from './format.js';
@@ -9,7 +9,7 @@ import { showReceipt } from './payment.js';
  *
  * @param nextHeading gets the focus if the last request goes away under it
  * @param handlers.onPay called with the request that the person wants to pay
- * @param handlers.onDecline called with the request that the person will not pay
+ * @param handlers.onDecline called with the request that the person does not want to pay
  * @param handlers.onBlock called with a request by someone who should not ask again
  * @param handlers.onCancel called with the request that the person takes back
  */
@@ -75,6 +75,27 @@ export function startPayingRequest(slot, { id, person, amount, note }, accountId
     onBack: onClose,
     onClose,
     explain,
+  });
+  show(slot, view);
+}
+
+/**
+ * Asks for a confirmation, then declines a request.
+ *
+ * @param onDeclined called after the request was declined
+ * @param onClose called when the person leaves this step without declining
+ */
+export function startDeclining(slot, { id, person, amount, note }, { onDeclined, onClose }) {
+  const view = render('decline-review', { person, amount: showPesos(amount), note: note ?? '' });
+  view.querySelector('[data-field="note"]').hidden = !note;
+  confirmOnce(view, {
+    label: 'Decline',
+    // Needs no key: declining a request twice changes nothing.
+    send: () => declineMoneyRequest(id),
+    onDone: onDeclined,
+    onBack: onClose,
+    onClose,
+    explain: (error) => error.message,
   });
   show(slot, view);
 }
