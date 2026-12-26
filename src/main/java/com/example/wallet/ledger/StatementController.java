@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.YearMonth;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -40,9 +41,7 @@ class StatementController {
 	@GetMapping("/api/accounts/{id}/statement")
 	ResponseEntity<String> statement(@CurrentUserId UUID userId, @PathVariable UUID id, @RequestParam YearMonth month) {
 		this.accounts.getOwnedBy(userId, id);
-		String lines = this.entries
-			.findOldestFirst(id, ManilaTime.startOf(month.atDay(1)), ManilaTime.startOf(month.plusMonths(1).atDay(1)))
-			.stream()
+		String lines = entriesOf(id, month).stream()
 			.map(StatementController::toCsv)
 			.collect(Collectors.joining());
 		ContentDisposition file = ContentDisposition.attachment()
@@ -53,6 +52,14 @@ class StatementController {
 			.header(HttpHeaders.CONTENT_DISPOSITION, file.toString())
 			.body(Csv.BYTE_ORDER_MARK + Csv.line("Date", "Time", "Details", "Note", "Amount", "Balance", "Reference")
 					+ lines);
+	}
+
+	private List<StatementLine> entriesOf(UUID accountId, YearMonth month) {
+		if (!ManilaTime.canBeStored(month.atDay(1))) {
+			return List.of();
+		}
+		return this.entries.findOldestFirst(accountId, ManilaTime.startOf(month.atDay(1)),
+				ManilaTime.startOf(month.plusMonths(1).atDay(1)));
 	}
 
 	private static String toCsv(StatementLine line) {
