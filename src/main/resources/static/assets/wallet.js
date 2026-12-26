@@ -4,6 +4,7 @@ import {
 } from './api.js';
 import { startAsking } from './ask.js';
 import { showCode, startCashOut } from './cash-out.js';
+import { codeWithDigits, digitsOf, forgetDigits, rememberDigits } from './digits.js';
 import { onAction, render, replaceRows, revealNotice, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
@@ -129,7 +130,12 @@ export async function showWallet(app, profile, navigation) {
   async function refreshOpenCode() {
     timesAskedForCode += 1;
     const asked = timesAskedForCode;
+    const withDigits = codeWithDigits();
     const answer = await getOpenCashOutCode();
+    // It ended, or another login replaced it.
+    if (withDigits && withDigits !== answer?.id) {
+      forgetDigits(withDigits);
+    }
     // A slow answer from before the customer got or cancelled a code would be wrong now.
     if (asked !== timesAskedForCode) {
       return;
@@ -150,14 +156,15 @@ export async function showWallet(app, profile, navigation) {
     openCodeLine.hidden = !openCode;
   }
 
-  /** Leaves out the digits, because the slip promises that they are not shown again. */
-  function onCodeCreated({ id, amount, expiresAt }) {
+  function onCodeCreated({ id, code, amount, expiresAt }) {
     timesAskedForCode += 1;
+    rememberDigits({ id, code });
     showOpenCode({ id, amount, expiresAt });
   }
 
   function onCodeEnded(id) {
     endedCodes.add(id);
+    forgetDigits(id);
     if (openCode?.id === id) {
       showOpenCode(null);
     }
@@ -281,7 +288,9 @@ export async function showWallet(app, profile, navigation) {
   onAction(view, 'ask', () => startAsking(desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, {
     unfinished, onSent: refresh, onClose: clearDeskAndRemind,
   }));
-  onAction(view, 'view-code', () => showCode(desk, openCode, { onEnded: onCodeEnded, onClose: clearDesk }));
+  onAction(view, 'view-code', () => showCode(desk, { ...openCode, code: digitsOf(openCode.id) }, {
+    onEnded: onCodeEnded, onClose: clearDesk,
+  }));
   onAction(view, 'cash-out', () => startCashOut(desk, account.id, {
     checkAmount, onCreated: onCodeCreated, onEnded: onCodeEnded, onClose: clearDesk,
   }));
