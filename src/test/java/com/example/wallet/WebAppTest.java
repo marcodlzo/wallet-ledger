@@ -1449,6 +1449,49 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerBlocksSomeoneWhoKeepsAsking() {
+		this.wallet.openAccount("Web Blocker");
+		UUID pest = this.wallet.openAccount("Web Pest");
+		this.wallet.askForMoney(WalletApi.newKey(), pest, "Web Blocker", "75.00", "");
+		this.wallet.askForMoney(WalletApi.newKey(), pest, "Web Blocker", "80.00", "");
+		logInAs("Web Blocker");
+
+		button("Block We••• P.").first().click();
+		assertThat(heading("Block We••• P.?")).isVisible();
+		button("Not now").click();
+		assertThat(requests()).hasCount(2);
+		button("Block We••• P.").first().click();
+		button("Block").click();
+
+		assertThat(heading("Requests")).isHidden();
+		assertThat(button("Send money")).isFocused();
+		this.wallet.askForMoney(WalletApi.newKey(), pest, "Web Blocker", "90.00", "");
+		button("Refresh").click();
+		button("Log out").click();
+		logInAs("Web Pest");
+		assertThat(requests()).hasCount(3);
+		assertThat(requests().first()).containsText("Open until");
+		assertThat(requests().last()).containsText("Declined");
+	}
+
+	@Test
+	void aBlockWithALostReplyCanBeTriedAgain() {
+		this.wallet.openAccount("Web Unsure");
+		UUID pest = this.wallet.openAccount("Web Nagger");
+		this.wallet.askForMoney(WalletApi.newKey(), pest, "Web Unsure", "75.00", "");
+		loseTheFirstReplyTo(REQUESTS + "/*/block");
+		logInAs("Web Unsure");
+		button("Block We••• N.").click();
+		button("Block").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("The server did not answer");
+		button("Try again").click();
+
+		assertThat(heading("Requests")).isHidden();
+		assertThat(button("Send money")).isFocused();
+	}
+
+	@Test
 	void aCustomerCancelsTheirRequest() {
 		this.wallet.openAccount("Web Bothered");
 		UUID asker = this.wallet.openAccount("Web Regret");

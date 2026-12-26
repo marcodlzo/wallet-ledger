@@ -307,6 +307,7 @@
       <div class="header-actions">
         <button type="button" class="link" data-action="pay">Pay</button>
         <button type="button" class="link" data-action="decline">Decline</button>
+        <button type="button" class="link" data-action="block">Block</button>
       </div>
     </li>
   </template>
@@ -412,6 +413,19 @@
         <div data-field="note"><dt>Note</dt><dd data-text="note"></dd></div>
       </dl>
       <p class="aside">This can’t be undone. Only pay if you know this person and expected the request.</p>
+      <p class="notice" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="primary" data-action="confirm"></button>
+        <button type="button" class="secondary" data-action="back">Not now</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="block-review">
+    <div class="slip">
+      <h2 tabindex="-1" data-text="title"></h2>
+      <p class="aside">Their open requests to you are declined, and new ones will not reach you. They are not told that you blocked them.</p>
+      <p class="aside">You can still send money to each other. To unblock them, open Security.</p>
       <p class="notice" role="alert" hidden></p>
       <div class="actions">
         <button type="button" class="primary" data-action="confirm"></button>

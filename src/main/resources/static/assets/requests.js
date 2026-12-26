@@ -1,4 +1,4 @@
-import { payMoneyRequest } from './api.js';
+import { blockRequester, payMoneyRequest } from './api.js';
 import { confirmOnce } from './confirm.js';
 import { render, replaceRows, show, whileBusy } from './dom.js';
 import { showDay, showPesos } from './format.js';
@@ -10,6 +10,7 @@ import { showReceipt } from './payment.js';
  * @param nextHeading gets the focus if the last request goes away under it
  * @param handlers.onPay called with the request that the person wants to pay
  * @param handlers.onDecline called with the request that the person will not pay
+ * @param handlers.onBlock called with a request by someone who should not ask again
  * @param handlers.onCancel called with the request that the person takes back
  */
 export function showRequests(section, { toYou, byYou }, nextHeading, handlers) {
@@ -22,7 +23,7 @@ export function showRequests(section, { toYou, byYou }, nextHeading, handlers) {
   section.hidden = isEmpty;
 }
 
-function toRowToYou(request, { onPay, onDecline }) {
+function toRowToYou(request, { onPay, onDecline, onBlock }) {
   const { person, amount, note, expiresAt } = request;
   const row = render('request-to-you', {
     title: `${person} asks for ${showPesos(amount)}`,
@@ -31,6 +32,7 @@ function toRowToYou(request, { onPay, onDecline }) {
   });
   addAction(row, 'pay', `Pay ${showPesos(amount)} to ${person}`, () => onPay(request));
   addAction(row, 'decline', `Decline to pay ${showPesos(amount)} to ${person}`, () => onDecline(request));
+  addAction(row, 'block', `Block ${person}`, () => onBlock(request));
   return row;
 }
 
@@ -73,6 +75,25 @@ export function startPayingRequest(slot, { id, person, amount, note }, accountId
     onBack: onClose,
     onClose,
     explain,
+  });
+  show(slot, view);
+}
+
+/**
+ * Asks for a confirmation, then blocks the person who made a request.
+ *
+ * @param onClose called when the person leaves this step, also after the block
+ */
+export function startBlocking(slot, { id, person }, { onClose }) {
+  const view = render('block-review', { title: `Block ${person}?` });
+  confirmOnce(view, {
+    label: 'Block',
+    // Needs no key: blocking someone twice changes nothing.
+    send: () => blockRequester(id),
+    onDone: onClose,
+    onBack: onClose,
+    onClose,
+    explain: (error) => error.message,
   });
   show(slot, view);
 }

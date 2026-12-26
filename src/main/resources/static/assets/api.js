@@ -223,6 +223,11 @@ export function declineMoneyRequest(id) {
   return request('POST', `/money-requests/${id}/decline`);
 }
 
+/** Blocks the person who made this request, and declines all their open ones. */
+export function blockRequester(requestId) {
+  return request('POST', `/money-requests/${requestId}/block`);
+}
+
 export function cancelMoneyRequest(id) {
   return request('DELETE', `/money-requests/${id}`);
 }
