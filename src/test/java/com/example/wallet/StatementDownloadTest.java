@@ -24,10 +24,14 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -39,12 +43,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
-@Import({ TestcontainersConfiguration.class, WalletApi.class })
+@Import({ TestcontainersConfiguration.class, WalletApi.class, StatementDownloadTest.SmallSendBuffer.class })
 @ExtendWith(OutputCaptureExtension.class)
 @Timeout(60)
 class StatementDownloadTest {
 
-	/** About 2 MB, much more than fits in the buffers between the server and the client. */
+	/** About 2 MB, much more than fits in the buffers between the server and the client. See {@link SmallSendBuffer}. */
 	private static final int ENTRIES = 20_000;
 
 	@LocalServerPort
@@ -113,8 +117,11 @@ class StatementDownloadTest {
 			.untilAsserted(() -> assertThat(output).doesNotContain("ERROR"));
 	}
 
+	/** For a while, because between two parts there is also a moment without one. */
 	private void waitUntilNoConnectionIsUsed() {
-		Awaitility.await().until(() -> this.connections.getHikariPoolMXBean().getActiveConnections() == 0);
+		Awaitility.await()
+			.during(Duration.ofMillis(300))
+			.until(() -> this.connections.getHikariPoolMXBean().getActiveConnections() == 0);
 	}
 
 	/** Cash-ins of 1 peso each, all in this month. */
@@ -144,6 +151,18 @@ class StatementDownloadTest {
 		// PostgreSQL would do this by itself a minute later. Until then, it takes the tables for almost empty.
 		this.jdbc.sql("ANALYZE").update();
 		return account;
+	}
+
+	/** By itself, Linux lets the buffer grow to some megabytes, and then the server may be done before the test starts. */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class SmallSendBuffer {
+
+		@Bean
+		WebServerFactoryCustomizer<TomcatServletWebServerFactory> smallSendBuffer() {
+			return (factory) -> factory.addConnectorCustomizers(
+					(connector) -> connector.setProperty("socket.txBufSize", Integer.toString(8 * 1024)));
+		}
+
 	}
 
 	/** Reads the headers, and the statement only when asked to. */
