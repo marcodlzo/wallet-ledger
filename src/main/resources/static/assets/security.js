@@ -1,8 +1,9 @@
 import {
-  NoReplyError, changePassword, closeSession, getBlockedPeople, getLoginActivity, getSessions, unblock,
+  NoReplyError, changePassword, closeSession, getBlockedPeople, getLoginActivity, getOpenCashOutCode, getSessions,
+  unblock,
 } from './api.js';
 import { definePlace } from './back.js';
-import { forgetDigits } from './digits.js';
+import { codeWithDigits, forgetDigits } from './digits.js';
 import {
   onAction, render, replaceRows, revealNotice, show, showFieldErrors, showNotice, whileBusy,
 } from './dom.js';
@@ -33,6 +34,19 @@ async function showDevices(view) {
   }
 }
 
+/** The server ends the code with a login, but not if that login was already gone. */
+async function forgetDigitsIfTheCodeEnded() {
+  const withDigits = codeWithDigits();
+  if (!withDigits) {
+    return;
+  }
+  // Without an answer, the wallet finds out when it is shown again.
+  const openCode = await getOpenCashOutCode().catch(() => ({ id: withDigits }));
+  if (openCode?.id !== withDigits) {
+    forgetDigits(withDigits);
+  }
+}
+
 function toRow(view, { id, device, createdAt, current }) {
   const name = showDevice(device);
   const row = render('device-row', {
@@ -44,8 +58,10 @@ function toRow(view, { id, device, createdAt, current }) {
   close.hidden = current;
   close.addEventListener('click', () => whileBusy(close, async () => {
     showNotice(view, null);
-    // This may also end the cash-out code. The wallet finds out when it is shown again.
     const failure = await closeSession(id).then(() => null, (error) => error);
+    if (!failure) {
+      await forgetDigitsIfTheCodeEnded();
+    }
     const sessions = await showDevices(view);
     if (failure instanceof NoReplyError) {
       // Only the reply may be lost, so the list knows best.

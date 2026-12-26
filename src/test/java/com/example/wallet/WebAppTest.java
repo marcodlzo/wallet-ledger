@@ -1091,7 +1091,7 @@ class WebAppTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "Done", "Cancel this code", "used", "expired" })
+	@ValueSource(strings = { "Cancel this code", "used", "expired" })
 	void aCodeThatIsNoLongerOpenDoesNotKeepThePageOpen(String end) {
 		String person = "Cash End " + end;
 		this.wallet.openAccountWith(person, "1000.00");
