@@ -1,18 +1,27 @@
 const IDLE_LIMIT_MS = 5 * 60_000;
+const WARNING_MS = 60_000;
 const LONGEST_WAIT_MS = 10 * 60_000;
 const CHECK_EVERY_MS = 10_000;
 
 let sinceActivity = startTimer();
 let wait = null;
 let onLimit = () => {};
+let onWarning = () => {};
 
-/** Calls back when nobody has touched the page for five minutes, or for longer during a wait. */
-export function onIdle(callback) {
-  onLimit = callback;
-  for (const activity of ['pointerdown', 'keydown']) {
-    window.addEventListener(activity, () => {
+/**
+ * Watches whether someone uses the page.
+ *
+ * @param handlers.onLimit called when nobody did for five minutes, or for longer during a wait
+ * @param handlers.onWarning called again and again before that: with true in the last minute, else with false
+ * @param handlers.onActivity called with the event when someone does
+ */
+export function onIdle(handlers) {
+  ({ onLimit, onWarning } = handlers);
+  for (const activity of ['pointerdown', 'keydown', 'wheel']) {
+    window.addEventListener(activity, (event) => {
       sinceActivity = startTimer();
-    }, { capture: true });
+      handlers.onActivity(event);
+    }, { capture: true, passive: true });
   }
   setInterval(check, CHECK_EVERY_MS);
   // Browsers slow down timers in background tabs, so also check when the page is seen again.
@@ -31,7 +40,7 @@ export function waitUntil(instant, isWaiting) {
   setTimeout(check, duration);
 }
 
-/** For news that the person has to read, and that came without a touch of theirs. */
+/** For what the listeners above can't see: news that the person has to read, or a click by a screen reader. */
 export function restartIdleTime() {
   sinceActivity = startTimer();
 }
@@ -40,9 +49,12 @@ function check() {
   if (wait && (!wait.isWaiting() || wait.elapsed() >= wait.duration)) {
     wait = null;
   }
-  if (!wait && sinceActivity() >= IDLE_LIMIT_MS) {
+  const remaining = Math.max(IDLE_LIMIT_MS - sinceActivity(), wait ? wait.duration - wait.elapsed() : 0);
+  if (remaining <= 0) {
     sinceActivity = startTimer();
     onLimit();
+  } else {
+    onWarning(remaining <= WARNING_MS);
   }
 }
 
