@@ -2639,6 +2639,32 @@ class WebAppTest {
 	}
 
 	@Test
+	void theWayBackToTheWalletIsBusyUntilTheWalletIsShown() {
+		this.wallet.openAccountWith("Slow Return", "123.00");
+		logInAs("Slow Return");
+		button("Security").click();
+		Runnable answer = holdTheAnswerFrom("**/entries?*", () -> button("Back to wallet").click());
+
+		assertThat(button("Back to wallet")).hasAttribute("aria-disabled", "true");
+		answer.run();
+
+		assertThat(balance()).hasText("₱123.00");
+	}
+
+	@Test
+	void tryingAgainIsBusyUntilTheWalletIsShown() {
+		this.wallet.openAccountWith("Slow Retry", "123.00");
+		logInAs("Slow Retry");
+		assertThat(balance()).hasText("₱123.00");
+		Runnable answer = tryAgainWithoutAnAnswerFrom("**/entries?*");
+
+		assertThat(button("Try again")).hasAttribute("aria-disabled", "true");
+		answer.run();
+
+		assertThat(balance()).hasText("₱123.00");
+	}
+
+	@Test
 	void theLoginButtonStaysBusyUntilTheWalletIsShown() {
 		this.wallet.openAccountWith("Slow Start", "123.00");
 		Runnable answer = holdTheAnswerFrom("**/entries?*", () -> logInAs("Slow Start"));

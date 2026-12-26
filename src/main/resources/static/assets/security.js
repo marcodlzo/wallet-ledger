@@ -9,7 +9,7 @@ import { showDay, showDevice, showTime } from './format.js';
 
 export function showSecurity(app, { goHome }) {
   const view = render('security-view');
-  onAction(view, 'home', goHome);
+  onAction(view, 'home', (event) => whileBusy(event.currentTarget, goHome));
   watchPasswordForm(view);
   show(app, view);
   showDevices(view);
