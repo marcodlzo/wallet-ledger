@@ -14,6 +14,8 @@ import java.util.UUID;
 import com.example.wallet.IntegrationTest;
 import com.example.wallet.WalletApi;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -85,6 +87,18 @@ class StatementApiTest {
 
 		assertThat(body(statementOf("Statement Ana", ana, this.thisMonth.minusMonths(1).toString())))
 			.isEqualTo("\uFEFF" + HEADER + "\r\n");
+	}
+
+	/** Java knows months that PostgreSQL can't store. */
+	@ParameterizedTest
+	@ValueSource(strings = { "9999-12", "+10000-01", "+999999999-12", "0000-01", "-0001-12", "-999999999-01" })
+	void aMonthFarAwayHasOnlyTheHeader(String month) {
+		UUID ana = this.wallet.openAccountWith("Statement Ana", "100.00");
+
+		MvcTestResult statement = statementOf("Statement Ana", ana, month);
+
+		assertThat(statement).hasStatusOk();
+		assertThat(body(statement)).isEqualTo("\uFEFF" + HEADER + "\r\n");
 	}
 
 	@Test

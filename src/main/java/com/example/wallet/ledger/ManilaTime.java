@@ -17,6 +17,11 @@ final class ManilaTime {
 		return instant.atZone(ZONE);
 	}
 
+	/** PostgreSQL can't store every day that Java can. Nothing ever happens on the others. */
+	static boolean canBeStored(LocalDate day) {
+		return day.getYear() >= 0 && day.getYear() <= 9999;
+	}
+
 	static Instant startOf(LocalDate day) {
 		return day.atStartOfDay(ZONE).toInstant();
 	}

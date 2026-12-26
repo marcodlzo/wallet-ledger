@@ -19,8 +19,7 @@ class CashDrawer {
 
 	/** Totals of this day in the Philippines. */
 	Totals totalsOn(UUID agentId, LocalDate day) {
-		// PostgreSQL can't store every day that Java can, and nothing happened on those.
-		if (day.getYear() < 0 || day.getYear() > 9999) {
+		if (!ManilaTime.canBeStored(day)) {
 			return new Totals(new Money(0), new Money(0), new Money(0));
 		}
 		Money received = new Money(0);
