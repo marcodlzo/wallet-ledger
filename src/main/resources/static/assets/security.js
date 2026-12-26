@@ -1,6 +1,7 @@
 import {
   NoReplyError, changePassword, closeSession, getBlockedPeople, getLoginActivity, getSessions, unblock,
 } from './api.js';
+import { definePlace } from './back.js';
 import { forgetDigits } from './digits.js';
 import {
   onAction, render, replaceRows, revealNotice, show, showFieldErrors, showNotice, whileBusy,
@@ -11,6 +12,7 @@ import { showDay, showDevice, showTime } from './format.js';
 export function showSecurity(app, { goHome }) {
   const view = render('security-view');
   onAction(view, 'home', (event) => whileBusy(event.currentTarget, goHome));
+  definePlace(view, { depth: () => 1, back: goHome });
   watchPasswordForm(view);
   show(app, view);
   showDevices(view);

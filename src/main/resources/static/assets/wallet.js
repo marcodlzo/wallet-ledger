@@ -3,10 +3,13 @@ import {
   getOrOpenAccount, getTransferLimit,
 } from './api.js';
 import { startAsking } from './ask.js';
+import { definePlace } from './back.js';
 import { showCode, startCashOut } from './cash-out.js';
 import { deskOf } from './desk.js';
 import { codeWithDigits, digitsOf, forgetDigits, rememberDigits } from './digits.js';
-import { onAction, render, replaceRows, revealNotice, show, showNotice, whileBusy } from './dom.js';
+import {
+  canReplace, onAction, render, replaceRows, revealNotice, show, showNotice, whileBusy,
+} from './dom.js';
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
@@ -24,9 +27,12 @@ export async function showWallet(app, profile, navigation) {
   });
   const slot = view.querySelector('.desk');
   const slotAtRest = [...slot.children];
-  const desk = deskOf(slot, () => {
-    slot.replaceChildren(...slotAtRest);
-    send.focus();
+  const desk = deskOf(slot, {
+    isAtRest: (part) => slotAtRest.includes(part),
+    showRest() {
+      slot.replaceChildren(...slotAtRest);
+      send.focus();
+    },
   });
   const send = view.querySelector('[data-action="send"]');
   const openCodeLine = view.querySelector('.open-code');
@@ -245,6 +251,15 @@ export async function showWallet(app, profile, navigation) {
     desk.close();
     refresh();
   }
+
+  definePlace(view, {
+    depth: desk.depth,
+    back() {
+      if (canReplace(slot)) {
+        closeDesk();
+      }
+    },
+  });
 
   const remind = () => showReminder(slot, unfinished, { onDone: refresh, onClose: closeDesk });
 

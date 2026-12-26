@@ -302,6 +302,7 @@ Business errors use the RFC 9457 problem format:
 - **The device token is kept in `localStorage`, not in a cookie.** It has to stay when the tab closes. A cookie would go along with every request, although only the login needs it. An injected script could read `localStorage`, but the Content Security Policy blocks such scripts, and the token is not a login. The page keeps the tokens of the last 5 people without saying whose they are, because others may use the same computer.
 - **A normal logout keeps the device known.** Otherwise strangers could lock out everyone who logs out after use. Logging out another device forgets it, because it may be lost. Changing the password forgets all other devices, because a thief may have logged in on one.
 - **Wrong passwords are recorded in the background.** There is nothing to record for an unknown number, so an answer that waited would reveal which numbers exist. Attempts above the limit are not recorded, which keeps a flood of them out of the table.
+- **The Back button closes what is open before it leaves the page.** On a phone, people press Back to close something. Security and every open slip have an entry in the history of the browser, which only says how deep it is, never what it shows. A payment with an unknown result stays on the page. Forward does not open anything again, because a receipt or a form may belong to something that is already done.
 - **The browser never calculates money with floating point.** Amounts arrive as strings and are handled as whole centavos in a `BigInt`.
 
 ## Known limits
