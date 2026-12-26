@@ -113,6 +113,23 @@ class StatementApiTest {
 				"\uFEFF" + HEADER + "\r\n2026-03-01,00:00:00,Cash in,,20.00,30.00," + first + "\r\n");
 	}
 
+	/** A payment gets its time before it waits for the account, so a later one can overtake it. */
+	@Test
+	void aPaymentThatWaitedOverMidnightIsInTheMonthOfItsTime() {
+		UUID ana = this.wallet.openAccount("Statement Ana");
+		insertCashInAt("2026-02-28T23:59:58+08:00", ana, 100);
+		UUID overtaking = insertCashInAt("2026-03-01T00:00:00+08:00", ana, 200);
+		UUID waiting = insertCashInAt("2026-02-28T23:59:59+08:00", ana, 400);
+		insertCashInAt("2026-03-01T00:00:01+08:00", ana, 800);
+
+		assertThat(body(statementOf("Statement Ana", ana, "2026-02"))).contains(waiting.toString())
+			.doesNotContain(overtaking.toString())
+			.hasLineCount(3);
+		assertThat(body(statementOf("Statement Ana", ana, "2026-03"))).contains(overtaking.toString())
+			.doesNotContain(waiting.toString())
+			.hasLineCount(3);
+	}
+
 	@Test
 	void theStatementOfAnotherUserLooksMissing() {
 		UUID ana = this.wallet.openAccountWith("Statement Ana", "100.00");

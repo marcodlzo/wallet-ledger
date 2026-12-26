@@ -35,6 +35,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Forged or expired tokens | Tokens are signed, and expire after 30 minutes. | `AccessTokenTest` |
 | Injected scripts that steal a token | Names are shown as text, and the browser only runs scripts from this app. | `WebAppTest`, `WebPageTest` |
 | A note that runs as a formula in the recipient's spreadsheet | Text in a statement that starts like a formula is marked as plain text, also after a semicolon, where some spreadsheets start a new cell. | `CsvTest`, `StatementApiTest` |
+| Half a statement that looks complete | A download that fails halfway is broken off, and the web page does not save it. | `StatementDownloadTest`, `WebAppTest` |
 | A cash-in for the wrong amount or person | The agent can take it back for 15 minutes, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
 | A request for money that is paid twice, or after it was cancelled | The request is closed in the same database transaction as the transfer. Only an open request can be paid. | `MoneyRequestApiTest`, `WebAppTest` |
 | Someone who floods people with requests for money | A user can send 20 requests a day, and 5 to the same person. | `MoneyRequestApiTest`, `WebAppTest` |
@@ -172,7 +173,7 @@ A customer can spend 50,000 pesos a day and ask for 10 cash-out codes in 15 minu
 
 Tokens are signed with a random key by default, so a restart logs everyone out. To keep them valid, set `WALLET_JWT_SECRET` to the Base64 form of at least 32 random bytes.
 
-The app itself speaks plain HTTP. For real use, put a proxy with HTTPS in front, and do not expose port 8080 directly. Then set `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`, so that the app trusts the `X-Forwarded-*` headers of the proxy and tells browsers to use only HTTPS from then on.
+The app itself speaks plain HTTP. For real use, put a proxy with HTTPS in front, and do not expose port 8080 directly. Then set `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=web-server`, so that the app trusts the `X-Forwarded-*` headers of the proxy and tells browsers to use only HTTPS from then on. Let the proxy use HTTP/1.1 to the app, for example with `proxy_http_version 1.1` in nginx. HTTP/1.0 can't show that a download broke off, so half a statement would look complete.
 
 ### Metrics
 
@@ -287,6 +288,7 @@ Business errors use the RFC 9457 problem format:
 - **Mobile numbers stay out of URLs.** URLs end up in server and proxy logs, so the recipient lookup is a POST.
 - **Every request checks that the login still exists.** That costs one query per request. Without it, a stolen token would keep working until it expires.
 - **The entry list continues after a transaction, not at a page number.** Page numbers shift when money arrives, so entries would show up twice.
+- **A statement is sent while it is read.** A long one does not fit in memory. It is read 1,000 entries at a time, and no database connection waits for a slow download. A payment that arrives meanwhile is left out, so the balances still connect. If something fails halfway, the server breaks off the connection, and the web page does not save the file.
 - **Rate limits are counted in PostgreSQL.** They hold when several servers run, and they survive a restart.
 - **Metrics have their own token.** They show how much business the whole wallet does, so customers and agents can't read them. Prometheus is a program and not a user, so it gets a secret from the configuration instead of a login. The same rule covers everything under `/actuator` except the health check and its liveness and readiness probes.
 - **The daily limit is per user, not per account.** A limit per account could be avoided by opening a second account. A lock on the user makes their transfers queue, so two at once cannot both use the last of the limit.
