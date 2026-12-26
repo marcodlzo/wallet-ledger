@@ -1492,6 +1492,60 @@ class WebAppTest {
 	}
 
 	@Test
+	void aCustomerUnblocksSomeone() {
+		this.wallet.openAccount("Web Forgiver");
+		block("Web Forgiver", "Web Sorry");
+		block("Web Forgiver", "Web Pushy");
+		logInAs("Web Forgiver");
+		button("Security").click();
+		assertThat(blockedPeople()).hasCount(2);
+		assertThat(blockedPeople().first()).containsText("We••• P.");
+		assertThat(blockedPeople().first()).containsText("Since ");
+
+		button("Unblock We••• S.").press("Enter");
+		assertThat(blockedPeople()).hasCount(1);
+		assertThat(heading("People you blocked")).isFocused();
+		button("Unblock We••• P.").press("Enter");
+		assertThat(heading("People you blocked")).isHidden();
+		assertThat(heading("Where you are logged in")).isFocused();
+
+		this.wallet.askForMoney(WalletApi.newKey(), this.wallet.openAccount("Web Sorry"), "Web Forgiver", "5.00", "");
+		button("Back to wallet").click();
+		assertThat(requests()).hasCount(1);
+	}
+
+	@Test
+	void aLostReplyDoesNotHideThatSomeoneIsUnblocked() {
+		this.wallet.openAccount("Web Lucky");
+		block("Web Lucky", "Web Pardoned");
+		logInAs("Web Lucky");
+		button("Security").click();
+		this.page.route("**/api/blocked-people/*", (route) -> {
+			route.fetch();
+			route.abort();
+		});
+
+		button("Unblock We••• P.").click();
+
+		assertThat(heading("People you blocked")).isHidden();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).isHidden();
+	}
+
+	@Test
+	void saysWhenSomeoneMayStillBeBlocked() {
+		this.wallet.openAccount("Web Unlucky");
+		block("Web Unlucky", "Web Stuck");
+		logInAs("Web Unlucky");
+		button("Security").click();
+		this.page.route("**/api/blocked-people/*", Route::abort);
+
+		button("Unblock We••• S.").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).hasText("We••• S. is still blocked. Try again.");
+		assertThat(blockedPeople()).hasCount(1);
+	}
+
+	@Test
 	void aCustomerCancelsTheirRequest() {
 		this.wallet.openAccount("Web Bothered");
 		UUID asker = this.wallet.openAccount("Web Regret");
@@ -2367,6 +2421,7 @@ class WebAppTest {
 		UUID friendsAccount = this.wallet.openAccount(friend);
 		this.wallet.transferWithNote(WalletApi.newKey(), account, friendsAccount, "1234.50", "x".repeat(100));
 		this.wallet.askForMoney(WalletApi.newKey(), account, friend, "1234567.89", "Merienda");
+		block(person, "Cristeta Zoom" + width);
 		this.wallet.askForMoney(WalletApi.newKey(), friendsAccount, person, "1234567.89", "Merienda");
 		this.page.setViewportSize(width, height);
 		this.page.evaluate("(size) => { document.documentElement.style.fontSize = `${size}px`; }", fontSize);
@@ -2388,6 +2443,7 @@ class WebAppTest {
 		assertThat(this.page.locator(".devices li").first()).isVisible();
 		assertIsReadable(heading("Security"), fontSize);
 		assertIsReadable(this.page.locator(".devices li div").first(), fontSize);
+		assertIsReadable(blockedPeople().first().locator("div"), fontSize);
 		assertFitsTheWidth(width);
 		button("Back to wallet").click();
 		button("Log out").click();
@@ -2601,6 +2657,17 @@ class WebAppTest {
 
 	private Locator requests() {
 		return this.page.locator(".requests").getByRole(AriaRole.LISTITEM);
+	}
+
+	/** After a request for money from that person. */
+	private void block(String blocker, String asker) {
+		String request = WalletApi.read(this.wallet.askForMoney(WalletApi.newKey(), this.wallet.openAccount(asker),
+				blocker, "75.00", ""), "$.id");
+		this.wallet.postWithToken(this.wallet.tokenOf(blocker), "/api/money-requests/" + request + "/block", "{}");
+	}
+
+	private Locator blockedPeople() {
+		return this.page.locator(".blocked").getByRole(AriaRole.LISTITEM);
 	}
 
 	private Locator password() {

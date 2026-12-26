@@ -776,14 +776,14 @@ td + td {
   font-weight: 650;
 }
 
-:is(.devices, .requests ul) {
+:is(.devices, .requests ul, .blocked ul) {
   margin-top: 1rem;
   padding: 0;
   border-top: 2px solid var(--ink);
   list-style: none;
 }
 
-:is(.devices, .requests) li {
+:is(.devices, .requests, .blocked) li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -797,7 +797,7 @@ td + td {
   margin-bottom: 2rem;
 }
 
-:is(.devices, .requests) li > div:first-child {
+:is(.devices, .requests, .blocked) li > div:first-child {
   flex: 1 1 7rem;
   min-width: 0;
   overflow-wrap: anywhere;

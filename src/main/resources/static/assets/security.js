@@ -1,4 +1,6 @@
-import { NoReplyError, changePassword, closeSession, getLoginActivity, getSessions } from './api.js';
+import {
+  NoReplyError, changePassword, closeSession, getBlockedPeople, getLoginActivity, getSessions, unblock,
+} from './api.js';
 import {
   onAction, render, replaceRows, revealNotice, show, showFieldErrors, showNotice, whileBusy,
 } from './dom.js';
@@ -12,6 +14,7 @@ export function showSecurity(app, { goHome }) {
   show(app, view);
   showDevices(view);
   showLogins(view);
+  showBlockedPeople(view);
 }
 
 /** Returns the sessions, or null if they can't be loaded. */
@@ -73,6 +76,44 @@ function toLoginRow({ successful, device, knownDevice, attemptedAt }) {
   });
   row.querySelector('time').dateTime = attemptedAt;
   row.classList.toggle('is-refused', !successful);
+  return row;
+}
+
+/** Returns the blocked people, or null if they can't be loaded. Hidden while there is nobody. */
+async function showBlockedPeople(view) {
+  try {
+    const people = await getBlockedPeople();
+    const section = view.querySelector('.blocked');
+    const isEmpty = people.length === 0;
+    const nextHeading = view.querySelector('.devices').previousElementSibling;
+    replaceRows(section.querySelector('ul'), people.map((person) => toBlockedRow(view, person)),
+      isEmpty ? nextHeading : section.querySelector('h2'));
+    section.hidden = isEmpty;
+    return people;
+  } catch {
+    showNotice(view, 'Can’t load the people you blocked. Check your connection.');
+    return null;
+  }
+}
+
+function toBlockedRow(view, { id, person, blockedAt }) {
+  const row = render('blocked-row', { person, since: `Since ${showDay(blockedAt)}, ${showTime(blockedAt)}` });
+  const end = row.querySelector('button');
+  end.setAttribute('aria-label', `Unblock ${person}`);
+  end.addEventListener('click', () => whileBusy(end, async () => {
+    showNotice(view, null);
+    const failure = await unblock(id).then(() => null, (error) => error);
+    const people = await showBlockedPeople(view);
+    if (failure instanceof NoReplyError) {
+      // Only the reply may be lost, so the list knows best.
+      if (people?.some((other) => other.id === id)) {
+        showNotice(view, `${person} is still blocked. Try again.`);
+      }
+    } else if (failure) {
+      showNotice(view, failure.message);
+    }
+    revealNotice(view);
+  }));
   return row;
 }
 

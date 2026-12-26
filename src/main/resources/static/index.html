@@ -252,6 +252,11 @@
           </div>
           <button class="primary">Change password</button>
         </form>
+        <div class="blocked" hidden>
+          <h2 tabindex="-1" class="section-title">People you blocked</h2>
+          <p class="aside">Their requests for money don’t reach you.</p>
+          <ul></ul>
+        </div>
       </section>
       <section class="page page-entries">
         <h2 tabindex="-1">Where you are logged in</h2>
@@ -278,6 +283,16 @@
         <p class="figures" data-text="since"></p>
       </div>
       <button type="button" class="link" data-action="close">Log out</button>
+    </li>
+  </template>
+
+  <template id="blocked-row">
+    <li>
+      <div>
+        <p data-text="person"></p>
+        <p class="figures" data-text="since"></p>
+      </div>
+      <button type="button" class="link" data-action="unblock">Unblock</button>
     </li>
   </template>
 
