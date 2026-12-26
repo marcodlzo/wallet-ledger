@@ -2559,6 +2559,78 @@ class WebAppTest {
 		assertThat(field("Amount")).hasValue("125");
 	}
 
+	/** Otherwise the tap would go to the button behind the warning. */
+	@Test
+	void theIdleWarningStaysUnderAFinger() {
+		this.wallet.openAccount("Slow Finger");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Slow Finger");
+		assertThat(heading("Slow Finger")).isVisible();
+		this.page.clock().runFor(250_000);
+		button("Stay logged in").hover();
+
+		this.page.mouse().down();
+		this.page.clock().runFor(20_000);
+		assertThat(button("Stay logged in")).isVisible();
+		this.page.mouse().up();
+
+		assertThat(button("Stay logged in")).isHidden();
+		assertThat(heading("Slow Finger")).isVisible();
+	}
+
+	/** The keyboard of a phone covers the bottom of the page. */
+	@Test
+	void theIdleWarningIsAtTheTop() {
+		this.wallet.openAccount("Phone Typist");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Phone Typist");
+		assertThat(heading("Phone Typist")).isVisible();
+		this.page.clock().runFor(250_000);
+
+		assertThat(this.page.locator(".idle-warning")).isVisible();
+		assertThat(this.page.locator(".idle-warning").boundingBox().y).isZero();
+	}
+
+	/** Browsers do not always say that the page is seen again, and the next check can be seconds away. */
+	@Test
+	void usingThePageTooLateDoesNotKeepTheLogin() {
+		this.wallet.openAccountWith("Sleeping Laptop", "100.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Sleeping Laptop");
+		assertThat(heading("Sleeping Laptop")).isVisible();
+		long now = ((Number) this.page.evaluate("Date.now()")).longValue();
+		this.page.clock().setSystemTime(now + 60 * 60_000);
+
+		this.page.mouse().wheel(0, 100);
+
+		assertThat(heading("Log in")).isVisible();
+	}
+
+	@Test
+	void aCodeThatEndsEarlyLeavesTimeForTheIdleWarning() {
+		UUID account = this.wallet.openAccountWith("Patient Queuer", "1000.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Patient Queuer");
+		getCode();
+		assertThat(this.page.locator(".cash-code")).isVisible();
+		this.page.clock().runFor(6 * 60_000);
+		assertThat(this.page.locator(".cash-code")).isVisible();
+
+		// A new code, from another device, ends the first.
+		this.wallet.cashOutCodeAs("Patient Queuer", account, "100.00");
+		this.page.clock().runFor(4000);
+		assertThat(this.page.getByText("no longer works")).isVisible();
+		this.page.clock().runFor(20_000);
+
+		assertThat(button("Stay logged in")).isVisible();
+		this.page.clock().runFor(70_000);
+		assertThat(heading("Log in")).isVisible();
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "Security", "Counter", "Can’t reach the server" })
 	void everyScreenWarnsBeforeTheIdleLogout(String screen) {

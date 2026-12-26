@@ -1,7 +1,6 @@
-import { restartIdleTime } from './idle.js';
-
 const warning = document.querySelector('.idle-warning');
 let focusBefore = null;
+let isPressed = false;
 
 /** Says that the person will be logged out soon. Leaves the focus alone, because they may be typing. */
 export function showIdleWarning() {
@@ -18,17 +17,26 @@ export function hideIdleWarning() {
 }
 
 /** Hides the warning, but not under a finger: the tap would go to the button behind it. */
-export function hideIdleWarningAfter(event) {
-  if (!event.composedPath().includes(warning)) {
+export function hideIdleWarningUnlessPressed() {
+  if (!isPressed) {
     hideIdleWarning();
   }
+}
+
+/** @param event what the person did. The button of the warning hides it by itself. */
+export function hideIdleWarningAfter(event) {
+  if (!event.composedPath().includes(warning)) {
+    hideIdleWarningUnlessPressed();
+  }
+}
+
+warning.addEventListener('pointerdown', () => { isPressed = true; });
+for (const end of ['pointerup', 'pointercancel']) {
+  window.addEventListener(end, () => { isPressed = false; });
 }
 
 warning.addEventListener('focusin', ({ relatedTarget }) => {
   focusBefore = relatedTarget;
 });
 
-warning.querySelector('button').addEventListener('click', () => {
-  restartIdleTime();
-  hideIdleWarning();
-});
+warning.querySelector('button').addEventListener('click', hideIdleWarning);
