@@ -37,6 +37,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | A cash-in for the wrong amount or person | The agent can take it back for 15 minutes, once, if the money is still there. | `CashInApiTest`, `ConcurrentTransferTest` |
 | A request for money that is paid twice, or after it was cancelled | The request is closed in the same database transaction as the transfer. Only an open request can be paid. | `MoneyRequestApiTest`, `WebAppTest` |
 | Someone who floods people with requests for money | A user can send 20 requests a day, and 5 to the same person. | `MoneyRequestApiTest`, `WebAppTest` |
+| Someone who keeps asking the same person for money | The person who is asked can block them. That declines their open requests in the same database transaction, and new ones are never shown. A request that arrives at the same moment waits for the block. | `MoneyRequestApiTest`, `WebAppTest` |
 | Seeing or answering a request between other people | Only the person who was asked can pay or decline, and only the person who asked can cancel. | `MoneyRequestApiTest` |
 | A cash-out that the customer did not agree to | The agent needs a code from the customer. It works once, for 10 minutes. Each customer has 5 attempts in 15 minutes, counted from the first one, and a new code gives no new attempts. | `CashOutApiTest`, `WebAppTest` |
 | An agent who says that a code did not work, and keeps the cash | The customer's page shows when the code was used, and how much cash is due. | `CashOutApiTest`, `WebAppTest` |
@@ -87,7 +88,8 @@ sequenceDiagram
 - `accounts` holds the owner and current balance of each account.
 - `ledger_transactions` holds one row per cash-in, transfer, cash-out or reversal, with its idempotency key.
 - `ledger_entries` holds the two sides of each transaction. A transfer of 100.00 is one entry of -100.00 and one of +100.00.
-- `money_requests` holds who asked whom for how much, and whether it was paid, declined or cancelled. A request moves no money by itself, and expires after 7 days.
+- `money_requests` holds who asked whom for how much, and whether it was paid, declined or cancelled. A request moves no money by itself, and expires after 7 days. If the person who was asked had blocked the other one, it is marked as withheld.
+- `blocked_people` holds who does not want requests for money from whom.
 - `cash_out_codes` holds a hash of each code that a customer asked for, until a day after it expires.
 - `sessions` holds one row per login. A token only works while its row exists.
 - `known_devices` holds a hash of the token of each device that logged in, until it was not used for 90 days.
@@ -275,6 +277,8 @@ Business errors use the RFC 9457 problem format:
 - **Failed transfers release their key.** The key is rolled back with the transfer. A user can top up and retry the same payment.
 - **Paying a request is an ordinary transfer.** The balance check, the daily limit and the idempotency key work as always. The ledger only gets the id of the request, so that one key can't pay two requests, and a callback that closes it. It marks the transfer, because the payer only saw a masked name and must not find the mobile number among the recent recipients.
 - **Asking for money has an idempotency key too.** Without it, a retry after a lost reply would leave two requests, and the other person might pay both.
+- **A block is not announced.** Someone who knows that they are blocked may go on with another number. They get the same answers and the same limits as everyone else, and their request stays open until it expires or they cancel it. That is true, because nobody answered it. The database marks such a request as withheld, and does not accept that it is paid or declined. It stays withheld after the block ends, so that old requests don't all arrive at once.
+- **A block starts from a request.** The person who is asked only knows a masked name, and must not find out more by blocking. The request can already be closed. Otherwise someone who always cancels at once could never be blocked.
 - **Mistakes are corrected, never deleted.** A reversal is a new transaction that points to the wrong one. A unique constraint on that link makes a second reversal impossible.
 - **Cash-ins and cash-outs share eight clearing accounts.** A payment locks its accounts until it commits, so with a single clearing account they would run one at a time. Each one picks an account at random, and two at once only wait for each other if they pick the same one. A reversal uses the account of its cash-in.
 - **Rules live in PostgreSQL as well as Java.** A bug in the application, or a manual SQL fix, still cannot unbalance the ledger.
@@ -302,7 +306,7 @@ Business errors use the RFC 9457 problem format:
 - The counters in the metrics start at zero after a restart, and each server has its own. Prometheus handles both, but for exact numbers, ask the ledger.
 - Registration has no limit. A script can open many wallets, and each one can look up more mobile numbers.
 - Nobody is notified of a request for money. They see it the next time they open or refresh their wallet.
-- A person can't block someone who keeps asking them for money. Only the daily limit stops it.
+- Someone who was blocked can guess it, because all their open requests were declined at once and nobody answers the new ones. They can also open another wallet and ask again.
 - The web page uses only the first account of each user, although the API allows more.
 - Pesos are the only currency.
 
