@@ -1,6 +1,6 @@
 import { NoReplyError, getProfile, isLoggedIn, logOut } from './api.js';
 import { showCounter } from './counter.js';
-import { onAction, release, render, show } from './dom.js';
+import { onAction, release, render, show, whileBusy } from './dom.js';
 import { onIdle } from './idle.js';
 import { hideIdleWarning, hideIdleWarningAfter, showIdleWarning } from './idle-warning.js';
 import { showLogin } from './login.js';
@@ -49,7 +49,7 @@ async function start() {
 
 function showOffline() {
   const view = render('offline-view');
-  onAction(view, 'retry', start);
+  onAction(view, 'retry', (event) => whileBusy(event.currentTarget, start));
   onAction(view, 'logout', leave);
   show(app, view);
 }
