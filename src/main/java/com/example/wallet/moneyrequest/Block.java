@@ -34,4 +34,12 @@ class Block {
 		this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 	}
 
+	UUID getId() {
+		return this.id;
+	}
+
+	Instant getCreatedAt() {
+		return this.createdAt;
+	}
+
 }

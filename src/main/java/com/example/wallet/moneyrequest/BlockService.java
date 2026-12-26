@@ -1,6 +1,7 @@
 package com.example.wallet.moneyrequest;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import com.example.wallet.user.UserService;
@@ -38,6 +39,26 @@ class BlockService {
 			this.blocks.save(new Block(userId, requesterId));
 		}
 		this.requests.declineAllOpen(userId, requesterId, Instant.now());
+	}
+
+	List<BlockedPerson> listBlockedBy(UUID userId) {
+		return this.blocks.findAllBy(userId)
+			.stream()
+			.map((row) -> new BlockedPerson(row.block().getId(), row.person().maskedName(), row.block().getCreatedAt()))
+			.toList();
+	}
+
+	/** Says nothing if there is no such block, because it may have ended before a lost reply. */
+	@Transactional
+	public void unblock(UUID userId, UUID blockId) {
+		this.blocks.delete(blockId, userId);
+	}
+
+	/**
+	 * @param id of the block, not of the person
+	 * @param person masked name
+	 */
+	record BlockedPerson(UUID id, String person, Instant blockedAt) {
 	}
 
 }
