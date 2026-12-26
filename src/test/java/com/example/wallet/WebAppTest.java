@@ -21,6 +21,7 @@ import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.Dialog;
 import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -1275,6 +1276,212 @@ class WebAppTest {
 		assertThat(this.page.getByRole(AriaRole.ALERT)).isHidden();
 		button("Security").click();
 		assertThat(heading("Security")).isVisible();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Reload", "Logout", "Idle" })
+	void aLostReplyIsShownAgainAfterThePageWasLeft(String way) {
+		String person = way + " Leaver";
+		UUID account = this.wallet.openAccountWith(person, "500.00");
+		this.wallet.openAccount("Friend");
+		this.page.clock().install();
+		this.page.reload();
+		List<String> sent = new ArrayList<>();
+		loseTheFirstReplyTo(PAYMENTS, sent);
+		logInAs(person);
+		button("Send money").click();
+		field("Note (optional)").fill("Para sa <b>merienda</b>");
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		assertThat(button("Try again")).isVisible();
+
+		switch (way) {
+			case "Reload" -> reloadAnyway();
+			case "Logout" -> {
+				button("Log out").click();
+				logInAs(person);
+			}
+			default -> {
+				letTheLoginGoIdle();
+				logInAs(person);
+			}
+		}
+
+		assertThat(heading("Check your last payment")).isFocused();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		assertThat(this.page.locator(".slip")).containsText("Fr•••");
+		assertThat(this.page.locator(".slip")).containsText("₱200.00");
+		assertThat(this.page.locator(".slip")).containsText("Para sa <b>merienda</b>");
+		button("Security").click();
+		assertThat(heading("Check your last payment")).isFocused();
+		button("Try again").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(sent).hasSize(2);
+		assertThat(sent.getFirst()).isEqualTo(sent.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+		assertThat(balance()).hasText("₱300.00");
+		assertNothingIsUnfinishedAfterAReload(person);
+	}
+
+	@Test
+	void anUnfinishedPaymentWaitsForThePersonWhoMadeIt() {
+		UUID account = this.wallet.openAccountWith("Shared First", "500.00");
+		this.wallet.openAccountWith("Shared Second", "500.00");
+		this.wallet.openAccount("Friend");
+		List<String> sent = new ArrayList<>();
+		loseTheFirstReplyTo(PAYMENTS, sent);
+		logInAs("Shared First");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		assertThat(button("Try again")).isVisible();
+		String token = (String) this.page.evaluate("sessionStorage.getItem('wallet.accessToken')");
+		button("Log out").click();
+
+		String stored = (String) this.page.evaluate("JSON.stringify(localStorage) + JSON.stringify(sessionStorage)");
+		assertThat(stored).contains("wallet.unfinished.")
+			.doesNotContain(token, WalletApi.PASSWORD, "Shared",
+					this.wallet.mobileNumberOf("Shared First").substring(3),
+					this.wallet.mobileNumberOf("Friend").substring(3));
+		logInAs("Shared Second");
+		assertThat(heading("Shared Second")).isFocused();
+		assertThat(button("Try again")).hasCount(0);
+		button("Send money").click();
+		enterPayment("Friend", "10");
+		button("Send ₱10.00").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(sent).hasSize(2);
+		button("Log out").click();
+
+		logInAs("Shared First");
+		button("Try again").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(sent).hasSize(3);
+		assertThat(sent.getFirst()).isEqualTo(sent.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+	}
+
+	@Test
+	void anUnfinishedPaymentThatIsRefusedIsForgotten() {
+		UUID account = this.wallet.openAccountWith("Refused Later", "500.00");
+		UUID friend = this.wallet.openAccount("Friend");
+		this.page.route(PAYMENTS, Route::abort);
+		logInAs("Refused Later");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		assertThat(button("Try again")).isVisible();
+		this.page.unroute(PAYMENTS);
+		this.wallet.transfer(WalletApi.newKey(), account, friend, "400.00");
+		reloadAnyway();
+
+		button("Try again").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT))
+			.hasText("This did not go through. Your balance is too low.");
+		assertThat(button("Send ₱200.00")).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("100.00");
+		assertNothingIsUnfinishedAfterAReload("Refused Later");
+	}
+
+	@Test
+	void anUnfinishedPaymentCanBeDismissed() {
+		this.wallet.openAccountWith("Dismisser", "500.00");
+		this.wallet.openAccount("Friend");
+		loseTheFirstReplyTo(PAYMENTS);
+		logInAs("Dismisser");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		assertThat(button("Try again")).isVisible();
+		assertThat(entries()).hasCount(1);
+
+		button("Close").click();
+
+		assertThat(heading("Check your last payment")).isFocused();
+		assertThat(entries()).hasCount(2);
+		button("Dismiss").click();
+		assertThat(button("Send money")).isFocused();
+		assertNothingIsUnfinishedAfterAReload("Dismisser");
+	}
+
+	@Test
+	void anUnfinishedPaymentSurvivesALoginThatExpiresDuringTheRetry() {
+		UUID account = this.wallet.openAccountWith("Expired Payer", "500.00");
+		this.wallet.openAccount("Friend");
+		loseTheFirstReplyTo(PAYMENTS);
+		logInAs("Expired Payer");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		button("Send ₱200.00").click();
+		assertThat(button("Try again")).isVisible();
+		this.page.evaluate("sessionStorage.setItem('wallet.accessToken', 'expired')");
+
+		button("Try again").click();
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("Your login has expired");
+		logInAs("Expired Payer");
+
+		button("Try again").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+	}
+
+	@Test
+	void aReplyAfterLoggingOutSettlesThePayment() {
+		this.wallet.openAccountWith("Hasty Leaver", "500.00");
+		this.wallet.openAccount("Friend");
+		logInAs("Hasty Leaver");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		Runnable answer = holdTheAnswerFrom(PAYMENTS, () -> button("Send ₱200.00").click());
+		button("Log out").click();
+		assertThat(heading("Log in")).isVisible();
+
+		answer.run();
+		logInAs("Hasty Leaver");
+
+		assertThat(balance()).hasText("₱300.00");
+		assertThat(button("Try again")).hasCount(0);
+	}
+
+	/** Left behind by another version of the page, or changed by something else. */
+	@ParameterizedTest
+	@ValueSource(strings = { "{", "null", "[]", "{\"kind\":\"toString\"}",
+			"{\"kind\":\"transfer\",\"key\":\"1\",\"name\":\"Fr•••\",\"sentAt\":1}",
+			"{\"kind\":\"transfer\",\"key\":\"1\",\"name\":\"Fr•••\",\"sentAt\":1,\"body\":{\"fromAccountId\":\"1\","
+					+ "\"toAccountId\":\"2\",\"amount\":\"much\",\"note\":\"\"}}",
+			"{\"kind\":\"transfer\",\"key\":\"1\",\"name\":\"Fr•••\",\"sentAt\":1e99,\"body\":{\"fromAccountId\":\"1\","
+					+ "\"toAccountId\":\"2\",\"amount\":\"5\",\"note\":\"\"}}" })
+	void unreadableMemoryOfAPaymentIsIgnored(String stored) {
+		String person = "Odd Memory " + Integer.toHexString(stored.hashCode());
+		this.wallet.openAccountWith(person, "500.00");
+		this.page.evaluate("([name, value]) => sessionStorage.setItem(name, value)",
+				List.of("wallet.unfinished." + this.wallet.userId(person), stored));
+
+		logInAs(person);
+
+		assertThat(balance()).hasText("₱500.00");
+		assertThat(button("Send money")).isVisible();
+		assertThat(this.page.evaluate("Object.keys(sessionStorage).filter((name) => name.includes('unfinished'))"))
+			.isEqualTo(List.of());
+	}
+
+	@Test
+	void aPaymentCanBeMadeWhenTheMemoryOfTheBrowserIsFull() {
+		UUID account = this.wallet.openAccountWith("Full Memory", "500.00");
+		this.wallet.openAccount("Friend");
+		loseTheFirstReplyTo(PAYMENTS);
+		logInAs("Full Memory");
+		button("Send money").click();
+		enterPayment("Friend", "200");
+		this.page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('', 'QuotaExceededError'); }; }");
+		button("Send ₱200.00").click();
+
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("It will only go through once");
+		button("Try again").click();
+
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
 	}
 
 	@Test
@@ -2581,6 +2788,37 @@ class WebAppTest {
 				route.resume();
 			}
 		});
+	}
+
+	/** @param sent gets the idempotency key and the body of every request that has a key */
+	private void loseTheFirstReplyTo(String url, List<String> sent) {
+		loseTheFirstReplyTo(url);
+		this.page.onRequest((request) -> {
+			String key = request.headers().get("idempotency-key");
+			if (key != null) {
+				sent.add(key + " " + request.postData());
+			}
+		});
+	}
+
+	/** Answers the question of the browser with yes. */
+	private void reloadAnyway() {
+		this.page.onceDialog(Dialog::accept);
+		this.page.reload();
+	}
+
+	/** The computer slept, so nobody used the page for a while. Needs the clock of the test. */
+	private void letTheLoginGoIdle() {
+		long now = ((Number) this.page.evaluate("Date.now()")).longValue();
+		this.page.clock().setSystemTime(now + 6 * 60_000);
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+		assertThat(heading("Log in")).isVisible();
+	}
+
+	private void assertNothingIsUnfinishedAfterAReload(String person) {
+		this.page.reload();
+		assertThat(heading(person)).isFocused();
+		assertThat(button("Try again")).hasCount(0);
 	}
 
 	/**

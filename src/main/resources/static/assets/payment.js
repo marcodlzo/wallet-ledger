@@ -18,7 +18,8 @@ import { offerRecentRecipients } from './recent.js';
  * @param payment.offersRecent whether the person can choose from the last people they sent money to
  * @param payment.takesNote whether the person can add a note
  * @param payment.warning what the review says instead of that the payment can't be undone
- * @param payment.post moves the money, given { accountId, amount, note } and the idempotency key
+ * @param payment.post moves the money, given { accountId, name, amount, note } and the idempotency key
+ * @param payment.forget called with the idempotency key once the result is known
  * @param payment.onPosted called with the receipt
  * @param payment.closeLabel what the button that leaves the first step says, if not "Cancel"
  * @param payment.onClose called when the person leaves the steps
@@ -96,7 +97,8 @@ function review(slot, payment, { mobileNumber, amount, note, recipient }, typed)
   view.querySelector('[data-field="note"]').hidden = !note;
   confirmOnce(view, {
     label: `${payment.verb} ${showPesos(amount)}`,
-    send: (idempotencyKey) => payment.post({ accountId: recipient.accountId, amount, note }, idempotencyKey),
+    send: (idempotencyKey) => payment.post({ ...recipient, amount, note }, idempotencyKey),
+    forget: payment.forget,
     onDone(receipt) {
       showReceipt(slot, payment, receipt, recipient.name);
       payment.onPosted(receipt);

@@ -1,6 +1,6 @@
 import {
   NoReplyError, cancelMoneyRequest, declineMoneyRequest, getAccount, getEntries, getMoneyRequests, getOpenCashOutCode,
-  getOrOpenAccount, getTransferLimit, transfer,
+  getOrOpenAccount, getTransferLimit,
 } from './api.js';
 import { startAsking } from './ask.js';
 import { showCode, startCashOut } from './cash-out.js';
@@ -8,8 +8,10 @@ import { onAction, render, replaceRows, revealNotice, show, showNotice, whileBus
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
+import { showReminder } from './reminder.js';
 import { showRequests, startBlocking, startPayingRequest } from './requests.js';
 import { startStatement } from './statement.js';
+import { unfinishedOf } from './unfinished.js';
 
 /** @param navigation.isCurrent returns false if the person left, or logged out, during the load */
 export async function showWallet(app, profile, navigation) {
@@ -32,6 +34,7 @@ export async function showWallet(app, profile, navigation) {
   let openCode = null;
   let timesAskedForCode = 0;
   const endedCodes = new Set();
+  const unfinished = unfinishedOf(profile.id);
 
   const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, {
     onClose: () => leaveDesk(findButton(entry) ?? send),
@@ -183,6 +186,14 @@ export async function showWallet(app, profile, navigation) {
 
   const clearDesk = () => leaveDesk(send);
 
+  const remind = () => showReminder(desk, unfinished, { onDone: refresh, onClose: clearDesk });
+
+  /** For steps that the person can leave without knowing the result. */
+  function clearDeskAndRemind() {
+    clearDesk();
+    remind();
+  }
+
   /** Returns a message if this amount can't leave the account today. */
   async function checkAmount(amount) {
     const [{ remaining }] = await Promise.all([getTransferLimit(), refreshBalance()]);
@@ -243,10 +254,12 @@ export async function showWallet(app, profile, navigation) {
     describeLimit: async () => describeRemaining((await getTransferLimit()).remaining),
     offersRecent: true,
     takesNote: true,
-    post: ({ accountId, amount, note }, key) => transfer(
-      { fromAccountId: account.id, toAccountId: accountId, amount, note }, key),
+    post: ({ accountId, name, amount, note }, key) => unfinished.send({
+      kind: 'transfer', key, name, body: { fromAccountId: account.id, toAccountId: accountId, amount, note },
+    }),
+    forget: unfinished.forget,
     onPosted: refresh,
-    onClose: clearDesk,
+    onClose: clearDeskAndRemind,
   }));
 
   await refreshAll();
@@ -254,6 +267,7 @@ export async function showWallet(app, profile, navigation) {
     return;
   }
   show(app, view);
+  remind();
   // Money can arrive while the page is in the background.
   document.addEventListener('visibilitychange', function refreshWhenSeen() {
     if (!view.isConnected) {
