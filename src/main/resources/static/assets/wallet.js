@@ -4,6 +4,7 @@ import {
 } from './api.js';
 import { startAsking } from './ask.js';
 import { showCode, startCashOut } from './cash-out.js';
+import { deskOf } from './desk.js';
 import { codeWithDigits, digitsOf, forgetDigits, rememberDigits } from './digits.js';
 import { onAction, render, replaceRows, revealNotice, show, showNotice, whileBusy } from './dom.js';
 import { describe, showEntry } from './entry.js';
@@ -21,8 +22,12 @@ export async function showWallet(app, profile, navigation) {
     name: profile.fullName,
     mobileNumber: showMobileNumber(profile.mobileNumber),
   });
-  const desk = view.querySelector('.desk');
-  const deskAtRest = [...desk.children];
+  const slot = view.querySelector('.desk');
+  const slotAtRest = [...slot.children];
+  const desk = deskOf(slot, () => {
+    slot.replaceChildren(...slotAtRest);
+    send.focus();
+  });
   const send = view.querySelector('[data-action="send"]');
   const openCodeLine = view.querySelector('.open-code');
   const rows = view.querySelector('tbody');
@@ -42,9 +47,9 @@ export async function showWallet(app, profile, navigation) {
   // What can still be sent today, once the open form knows it.
   let remainingToday = null;
 
-  const entryRow = (entry) => toRow(entry, () => showEntry(desk, entry, {
-    onClose: () => leaveDesk(findButton(entry) ?? send),
-  }));
+  const entryRow = (entry) => toRow(entry, () => desk.open(
+    () => showEntry(slot, entry, { onClose: closeDesk }), () => findButton(entry),
+  ));
 
   /** The entry can be in a new row since it was opened, or no longer on the page. */
   function findButton({ transactionId }) {
@@ -63,7 +68,7 @@ export async function showWallet(app, profile, navigation) {
     const amount = view.querySelector('.balance-amount');
     amount.textContent = showPesos(account.balance);
     amount.classList.toggle('is-long', amount.textContent.length > 12);
-    const sentence = desk.querySelector('[data-text="limit"]');
+    const sentence = slot.querySelector('[data-text="limit"]');
     if (sentence && remainingToday) {
       sentence.textContent = describeMostToSend(account.balance, remainingToday);
     }
@@ -119,9 +124,16 @@ export async function showWallet(app, profile, navigation) {
 
   async function refreshRequests() {
     showRequests(view.querySelector('.requests'), await getMoneyRequests(), entriesHeading, {
-      onPay: (request) => startPayingRequest(desk, request, account.id, { onPosted: refresh, onClose: clearDesk }),
+      onPay: (request) => desk.open(() => startPayingRequest(slot, request, account.id, {
+        onPosted() {
+          // The form may be for the same money.
+          desk.dropForm();
+          refresh();
+        },
+        onClose: closeDesk,
+      })),
       onDecline: ({ id }) => endRequest(() => declineMoneyRequest(id)),
-      onBlock: (request) => startBlocking(desk, request, { onClose: clearDesk }),
+      onBlock: (request) => desk.open(() => startBlocking(slot, request, { onClose: closeDesk })),
       onCancel: ({ id }) => endRequest(() => cancelMoneyRequest(id)),
     });
   }
@@ -229,24 +241,21 @@ export async function showWallet(app, profile, navigation) {
     }
   });
 
-  function leaveDesk(nextFocus) {
-    desk.replaceChildren(...deskAtRest);
-    nextFocus.focus();
+  function closeDesk() {
+    desk.close();
     refresh();
   }
 
-  const clearDesk = () => leaveDesk(send);
-
-  const remind = () => showReminder(desk, unfinished, { onDone: refresh, onClose: clearDesk });
+  const remind = () => showReminder(slot, unfinished, { onDone: refresh, onClose: closeDesk });
 
   /** For steps that the person can leave without knowing the result. */
-  function clearDeskAndRemind() {
+  function closeDeskAndRemind() {
     if (unfinished.find() && direction.value !== 'BOTH') {
       // They have to look for it in the entries, and the filter could hide it.
       direction.value = 'BOTH';
       direction.dispatchEvent(new Event('change'));
     }
-    clearDesk();
+    closeDesk();
     remind();
   }
 
@@ -285,19 +294,19 @@ export async function showWallet(app, profile, navigation) {
   });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
-  onAction(view, 'ask', () => startAsking(desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, {
-    unfinished, onSent: refresh, onClose: clearDeskAndRemind,
+  onAction(view, 'ask', () => startAsking(slot, { accountId: account.id, mobileNumber: profile.mobileNumber }, {
+    unfinished, onSent: refresh, onClose: closeDeskAndRemind,
   }));
-  onAction(view, 'view-code', () => showCode(desk, { ...openCode, code: digitsOf(openCode.id) }, {
-    onEnded: onCodeEnded, onClose: clearDesk,
+  onAction(view, 'view-code', () => showCode(slot, { ...openCode, code: digitsOf(openCode.id) }, {
+    onEnded: onCodeEnded, onClose: closeDesk,
   }));
-  onAction(view, 'cash-out', () => startCashOut(desk, account.id, {
-    checkAmount, onCreated: onCodeCreated, onEnded: onCodeEnded, onClose: clearDesk,
+  onAction(view, 'cash-out', () => startCashOut(slot, account.id, {
+    checkAmount, onCreated: onCodeCreated, onEnded: onCodeEnded, onClose: closeDesk,
   }));
-  onAction(view, 'statement', () => startStatement(desk, account, { onClose: clearDesk }));
+  onAction(view, 'statement', () => desk.open(() => startStatement(slot, account, { onClose: closeDesk })));
   onAction(view, 'refresh', (event) => whileBusy(event.currentTarget, () => loadFromList(refreshOnRequest)));
   onAction(view, 'older', () => whileBusy(older, () => loadFromList(loadOlderEntries)));
-  onAction(view, 'send', () => startPayment(desk, {
+  onAction(view, 'send', () => startPayment(slot, {
     title: 'Send money',
     verb: 'Send',
     async check(mobileNumber, amount) {
@@ -324,7 +333,7 @@ export async function showWallet(app, profile, navigation) {
     }),
     forget: unfinished.forget,
     onPosted: refresh,
-    onClose: clearDeskAndRemind,
+    onClose: closeDeskAndRemind,
   }));
 
   await refreshAll();

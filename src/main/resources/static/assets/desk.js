@@ -1,0 +1,50 @@
+import { canReplace, show } from './dom.js';
+
+/**
+ * The part of the wallet and of the counter where one thing at a time is open, such as a form, a
+ * question or a receipt. A form that the person has not sent yet waits while they look at
+ * something else. Those forms have "data-keep" in index.html. Once a payment is made its receipt
+ * takes the place of the form, so the form can't come back.
+ *
+ * @param showRest shows what is there when nothing is open
+ */
+export function deskOf(slot, showRest) {
+  let kept = null;
+  let findNextFocus = () => null;
+
+  return {
+    /**
+     * @param start shows the first step in the slot
+     * @param nextFocus returns what gets the focus afterwards, if it is still on the page
+     */
+    open(start, nextFocus = () => null) {
+      if (!canReplace(slot)) {
+        return;
+      }
+      const current = slot.firstElementChild;
+      if (current.matches('[data-keep]')) {
+        kept = current;
+      }
+      findNextFocus = nextFocus;
+      start();
+    },
+
+    close() {
+      if (kept) {
+        const form = kept;
+        kept = null;
+        show(slot, form);
+      } else {
+        showRest();
+      }
+      findNextFocus()?.focus();
+      findNextFocus = () => null;
+    },
+
+    isKeepingForm: () => kept !== null,
+
+    dropForm() {
+      kept = null;
+    },
+  };
+}
