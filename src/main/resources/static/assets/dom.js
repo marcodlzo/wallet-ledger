@@ -31,9 +31,15 @@ export function release(view = held) {
   }
 }
 
-// Reloading or closing the page would lose the view as well, so the browser asks first.
+const reasonsToStay = [() => held !== null];
+
+/** @param isNeeded returns whether reloading or closing the page would lose something now */
+export function askBeforeUnload(isNeeded) {
+  reasonsToStay.push(isNeeded);
+}
+
 window.addEventListener('beforeunload', (event) => {
-  if (held) {
+  if (reasonsToStay.some((isNeeded) => isNeeded())) {
     event.preventDefault();
   }
 });

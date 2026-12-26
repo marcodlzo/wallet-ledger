@@ -1,5 +1,6 @@
 import { NoReplyError, getProfile, isLoggedIn, logOut } from './api.js';
 import { showCounter } from './counter.js';
+import { forgetDigits } from './digits.js';
 import { onAction, release, render, show, whileBusy } from './dom.js';
 import { onIdle } from './idle.js';
 import {
@@ -60,6 +61,7 @@ function showOffline() {
 function showLoginPage(notice) {
   release();
   hideIdleWarning();
+  forgetDigits();
   latestLoad += 1;
   showLogin(app, start, notice);
 }

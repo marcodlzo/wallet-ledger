@@ -1,6 +1,7 @@
 import {
   NoReplyError, changePassword, closeSession, getBlockedPeople, getLoginActivity, getSessions, unblock,
 } from './api.js';
+import { forgetDigits } from './digits.js';
 import {
   onAction, render, replaceRows, revealNotice, show, showFieldErrors, showNotice, whileBusy,
 } from './dom.js';
@@ -41,7 +42,8 @@ function toRow(view, { id, device, createdAt, current }) {
   close.hidden = current;
   close.addEventListener('click', () => whileBusy(close, async () => {
     showNotice(view, null);
-    const failure = await closeSession(id).then(() => null, (error) => error);
+    // The server also ends the cash-out code.
+    const failure = await closeSession(id).then(() => forgetDigits(), (error) => error);
     const sessions = await showDevices(view);
     if (failure instanceof NoReplyError) {
       // Only the reply may be lost, so the list knows best.
@@ -131,6 +133,8 @@ function watchPasswordForm(view) {
     },
     async send({ currentPassword, newPassword }) {
       await changePassword(currentPassword, newPassword);
+      // The server also ended the cash-out code.
+      forgetDigits();
       resultUnknown = false;
       view.querySelector('form').reset();
       showDevices(view);

@@ -42,6 +42,10 @@ export function startCashOut(slot, accountId, { checkAmount, onCreated, onEnded,
         showFieldErrors(view, { amount: problem });
       } else {
         const newCode = await createCode(amount);
+        // The customer logged out meanwhile. The next person must not get the digits.
+        if (!view.isConnected) {
+          return;
+        }
         onCreated(newCode);
         showCode(slot, newCode, { onEnded, onClose });
       }
@@ -54,7 +58,7 @@ export function startCashOut(slot, accountId, { checkAmount, onCreated, onEnded,
 /**
  * Lets a customer watch or cancel their code.
  *
- * @param openCode.code the digits, which only the answer to a request for a new code has
+ * @param openCode.code the digits, if this page knows them
  * @param onEnded called with the id once the code no longer works, even if the slip was closed before
  */
 export function showCode(slot, { id, code, amount, expiresAt }, { onEnded, onClose }) {
@@ -62,7 +66,7 @@ export function showCode(slot, { id, code, amount, expiresAt }, { onEnded, onClo
     code: code?.replace(/^(\d{3})/, '$1 ') ?? '',
     terms: `For ${showPesos(amount)}, until ${showTime(expiresAt)}.`,
     reminder: code
-      ? 'After you press Done, you can’t see this code again.'
+      ? 'You can see this code again with View in your wallet, until you log out or reload the page.'
       : 'The code can’t be shown again. If you don’t have it, cancel it and get a new one. '
         + 'If you did not ask for this code, change your password under Security.',
   });

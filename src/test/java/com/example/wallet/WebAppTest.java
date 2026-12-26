@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
@@ -545,8 +546,9 @@ class WebAppTest {
 		assertThat(balance()).isVisible();
 		assertThat(openCode()).isHidden();
 		String code = getCode();
-		assertThat(this.page.getByText("After you press Done, you can’t see this code again.")).isVisible();
-		this.page.reload();
+		assertThat(this.page.getByText("You can see this code again with View in your wallet, "
+				+ "until you log out or reload the page.")).isVisible();
+		reloadAnyway();
 		assertThat(openCode()).containsText(
 				Pattern.compile("You have a cash-out code for ₱400\\.00, until \\d{1,2}:\\d{2}\\s[AP]M\\."));
 
@@ -557,7 +559,7 @@ class WebAppTest {
 				"The code can’t be shown again. If you don’t have it, cancel it and get a new one.")).isVisible();
 		assertThat(this.page.getByText("If you did not ask for this code, change your password under Security."))
 			.isVisible();
-		assertThat(this.page.getByText("After you press Done")).isHidden();
+		assertThat(this.page.getByText("You can see this code again")).isHidden();
 		button("Cancel this code").click();
 
 		assertThat(button("Send money")).isVisible();
@@ -608,11 +610,153 @@ class WebAppTest {
 		this.page.waitForResponse("**/api/cash-out-codes", () -> button("Refresh").click());
 		this.page.waitForTimeout(200);
 
-		assertThat(this.page.locator(".cash-code")).hasText(code.substring(0, 3) + " " + code.substring(3));
+		assertThat(this.page.locator(".cash-code")).hasText(shown(code));
 		assertThat(this.page.getByRole(AriaRole.ALERT)).isHidden();
 		assertThat(openCode()).isHidden();
 		button("Done").click();
 		assertThat(openCode()).isVisible();
+	}
+
+	/** The customer may already be at the counter. */
+	@ParameterizedTest
+	@ValueSource(strings = { "Done", "Cash in", "Statement", "Security" })
+	void theDigitsOfACodeCanBeSeenAgain(String elsewhere) {
+		String person = "Digits " + elsewhere;
+		this.wallet.openAccountWith(person, "1000.00");
+		logInAs(person);
+		String code = getCode();
+
+		button(elsewhere).click();
+		switch (elsewhere) {
+			case "Cash in", "Statement" -> button("Close").click();
+			case "Security" -> button("Back to wallet").click();
+			default -> {
+			}
+		}
+		viewCode().click();
+
+		assertThat(this.page.locator(".cash-code")).hasText(shown(code));
+		assertThat(this.page.getByText("You can see this code again")).isVisible();
+		String stored = (String) this.page
+			.evaluate("JSON.stringify([{ ...sessionStorage }, { ...localStorage }, history.state, location.href])");
+		assertThat(stored).doesNotContain(code).doesNotContain(shown(code));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Log out", "Idle" })
+	void theDigitsOfACodeAreForgottenAfterALogout(String way) {
+		String person = "Digits " + way;
+		this.wallet.openAccountWith(person, "1000.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs(person);
+		getCode();
+		button("Done").click();
+
+		if (way.equals("Idle")) {
+			letTheLoginGoIdle();
+		}
+		else {
+			button("Log out").click();
+		}
+		logInAs(person);
+		viewCode().click();
+
+		assertThat(heading("Your cash-out code")).isVisible();
+		assertThat(this.page.locator(".cash-code")).isHidden();
+		assertThat(asksBeforeAReload()).isFalse();
+	}
+
+	@Test
+	void aCodeThatArrivesAfterALogoutIsNotRemembered() {
+		this.wallet.openAccountWith("Digits Late", "1000.00");
+		logInAs("Digits Late");
+		assertThat(balance()).isVisible();
+		Runnable answer = holdTheAnswerFrom("**/api/cash-out-codes", () -> {
+			button("Cash out").click();
+			field("Amount").fill("400");
+			button("Get a code").click();
+		});
+		button("Log out").click();
+		logInAs("Digits Late");
+		assertThat(openCode()).isVisible();
+
+		answer.run();
+		viewCode().click();
+
+		assertThat(heading("Your cash-out code")).isVisible();
+		assertThat(this.page.locator(".cash-code")).isHidden();
+	}
+
+	@Test
+	void aCodeFromAnotherLoginIsShownWithoutTheDigitsOfAnEarlierOne() {
+		UUID account = this.wallet.openAccountWith("Digits Twice", "1000.00");
+		logInAs("Digits Twice");
+		getCode();
+		button("Done").click();
+		this.wallet.cashOutCodeAs("Digits Twice", account, "300.00");
+
+		button("Refresh").click();
+		assertThat(openCode()).containsText("₱300.00");
+		viewCode().click();
+
+		assertThat(heading("Your cash-out code")).isVisible();
+		assertThat(this.page.locator(".cash-code")).isHidden();
+		assertThat(asksBeforeAReload()).isFalse();
+	}
+
+	/** Only the page knows the digits, so a reload loses them. */
+	@Test
+	void reloadingAsksFirstWhileTheDigitsOfACodeAreKnown() {
+		this.wallet.openAccountWith("Digits Reloader", "1000.00");
+		logInAs("Digits Reloader");
+		getCode();
+		button("Done").click();
+		assertThat(openCode()).isVisible();
+
+		assertThat(asksBeforeAReload()).isTrue();
+
+		assertThat(openCode()).isVisible();
+		assertThat(asksBeforeAReload()).isFalse();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "cancelled", "used", "new password", "other device" })
+	void reloadingDoesNotAskAboutACodeThatEnded(String end) {
+		String person = "Digits " + end;
+		this.wallet.openAccountWith(person, "1000.00");
+		this.wallet.tokenOf(person);
+		logInAs(person);
+		String code = getCode();
+
+		switch (end) {
+			case "cancelled" -> {
+				button("Cancel this code").click();
+				assertThat(openCode()).isHidden();
+				assertThat(button("Send money")).isVisible();
+			}
+			case "used" -> {
+				button("Done").click();
+				this.wallet.cashOut(WalletApi.newKey(), person, code);
+				button("Refresh").click();
+				assertThat(balance()).hasText("₱600.00");
+				assertThat(openCode()).isHidden();
+			}
+			case "new password" -> {
+				button("Security").click();
+				field("Current password").fill(WalletApi.PASSWORD);
+				field("New password").fill("a-brand-new-password");
+				button("Change password").click();
+				assertThat(this.page.getByText("Your password is changed")).isVisible();
+			}
+			default -> {
+				button("Security").click();
+				button("Log out Unknown device").click();
+				assertThat(this.page.getByRole(AriaRole.LISTITEM)).hasCount(1);
+			}
+		}
+
+		assertThat(asksBeforeAReload()).isFalse();
 	}
 
 	@Test
@@ -655,11 +799,11 @@ class WebAppTest {
 			}
 		});
 
-		getCode();
+		String code = getCode();
 		button("Done").click();
 		assertThat(openCode()).containsText("₱400.00");
 		viewCode().click();
-		assertThat(this.page.locator(".cash-code")).isHidden();
+		assertThat(this.page.locator(".cash-code")).hasText(shown(code));
 		button("Cancel this code").click();
 
 		assertThat(button("Send money")).isVisible();
@@ -738,7 +882,7 @@ class WebAppTest {
 		this.page.reload();
 		logInAs("Code Forgetter");
 		getCode();
-		button("Done").click();
+		reloadAnyway();
 		viewCode().click();
 		assertThat(heading("Your cash-out code")).isVisible();
 
@@ -3353,6 +3497,11 @@ class WebAppTest {
 		return this.page.locator(".cash-code").innerText().replace(" ", "");
 	}
 
+	/** The way the customer sees it: 123456 becomes 123 456. */
+	private static String shown(String code) {
+		return code.substring(0, 3) + " " + code.substring(3);
+	}
+
 	private void askForMoney(String payer, String amount, String note) {
 		field("Mobile number").fill(local(this.wallet.mobileNumberOf(payer)));
 		field("Amount").fill(amount);
@@ -3393,6 +3542,19 @@ class WebAppTest {
 	private void reloadAnyway() {
 		this.page.onceDialog(Dialog::accept);
 		this.page.reload();
+	}
+
+	/** Reloads the page in any case. */
+	private boolean asksBeforeAReload() {
+		List<String> questions = new ArrayList<>();
+		Consumer<Dialog> answer = (dialog) -> {
+			questions.add(dialog.type());
+			dialog.accept();
+		};
+		this.page.onDialog(answer);
+		this.page.reload();
+		this.page.offDialog(answer);
+		return questions.contains("beforeunload");
 	}
 
 	/** The computer slept, so nobody used the page for a while. Needs the clock of the test. */
