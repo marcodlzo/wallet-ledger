@@ -1,4 +1,5 @@
 import { getCounterEntries, getCounterTotals } from './api.js';
+import { deskOf } from './desk.js';
 import { canReplace, onAction, render, replaceRows, show, showNotice, whileBusy } from './dom.js';
 import { showAmount, showChange, showDay, showMobileNumber, showPesos, showTime, toIsoDay } from './format.js';
 import { startPayment } from './payment.js';
@@ -11,7 +12,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function showCounter(app, profile, navigation) {
   const view = render('counter-view', { mobileNumber: showMobileNumber(profile.mobileNumber) });
-  const desk = view.querySelector('.desk');
+  const slot = view.querySelector('.desk');
+  const desk = deskOf(slot, () => modes[currentMode]());
   const unfinished = unfinishedOf(profile.id);
   const drawerPart = view.querySelector('.drawer-part');
   const drawer = drawerPart.querySelector('.drawer');
@@ -20,6 +22,7 @@ export function showCounter(app, profile, navigation) {
   const rows = list.querySelector('tbody');
   const olderPart = list.querySelector('.older');
   const older = olderPart.querySelector('button');
+  let currentMode;
   let shownDate;
   let latestTotals = 0;
   let oldest;
@@ -123,7 +126,7 @@ export function showCounter(app, profile, navigation) {
   }
 
   function serveNextCustomer() {
-    startPayment(desk, {
+    startPayment(slot, {
       title: 'Cash in for a customer',
       verb: 'Cash in',
       warning: 'Make sure the name matches. You can take a cash-in back for 15 minutes, '
@@ -143,7 +146,7 @@ export function showCounter(app, profile, navigation) {
   }
 
   function servePayOut() {
-    startPayOut(desk, { unfinished, onPosted: refresh, onUnknown: remindWithCurrentEntries });
+    startPayOut(slot, { unfinished, onPosted: refresh, onUnknown: remindWithCurrentEntries });
   }
 
   /** Returns whether there was anything to show. */
@@ -155,7 +158,7 @@ export function showCounter(app, profile, navigation) {
     const serveNext = () => switchTo(payment.kind === 'cash-out' ? 'pay-out' : 'cash-in');
     // First, so that the buttons above the reminder match it.
     serveNext();
-    showReminder(desk, unfinished, {
+    showReminder(slot, unfinished, {
       onDone: ({ transactionId }) => refresh(transactionId),
       onClose: serveNext,
     });
@@ -171,17 +174,23 @@ export function showCounter(app, profile, navigation) {
 
   function takeBack(item) {
     const finish = () => {
-      switchTo('cash-in');
+      desk.close();
       refresh();
     };
-    startReversal(desk, item, { onDone: finish, onClose: finish });
+    desk.open(() => startReversal(slot, item, { onDone: finish, onClose: finish }));
   }
 
   const modes = { 'cash-in': serveNextCustomer, 'pay-out': servePayOut };
   function switchTo(mode) {
-    if (!canReplace(desk)) {
+    if (!canReplace(slot)) {
       return;
     }
+    if (mode === currentMode && desk.isKeepingForm()) {
+      desk.close();
+      return;
+    }
+    desk.dropForm();
+    currentMode = mode;
     for (const name of Object.keys(modes)) {
       view.querySelector(`[data-action="${name}"]`).setAttribute('aria-pressed', name === mode);
     }

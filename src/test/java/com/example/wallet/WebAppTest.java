@@ -180,6 +180,67 @@ class WebAppTest {
 		assertThat(button("Send money")).isVisible();
 	}
 
+	/** People look up what they paid last time while they fill in a form. */
+	@ParameterizedTest
+	@CsvSource({ "Send money, Cash in, Close", "Send money, Statement, Close", "Send money, Block Fo••• A., Not now",
+			"Ask for money, Cash in, Close", "Cash out, Cash in, Close" })
+	void lookingAtSomethingElseKeepsAHalfFilledForm(String form, String elsewhere, String close) {
+		String person = "Form " + form + " " + elsewhere;
+		this.wallet.openAccountWith(person, "100.00");
+		this.wallet.askForMoney(WalletApi.newKey(), this.wallet.openAccount("Form Asker"), person, "5.00", "");
+		logInAs(person);
+		button(form).click();
+		field("Amount").fill("12.");
+
+		button(elsewhere).click();
+		assertThat(field("Amount")).hasCount(0);
+		button(close).click();
+
+		assertThat(field("Amount")).hasValue("12.");
+		button("Cancel").click();
+		assertThat(button("Send money")).isVisible();
+	}
+
+	@Test
+	void lookingAtAnEntryKeepsAPaymentThatWasNotSent() {
+		UUID account = this.wallet.openAccountWith("Form Reviewer", "100.00");
+		this.wallet.openAccount("Friend");
+		logInAs("Form Reviewer");
+		button("Send money").click();
+		enterPayment("Friend", "20");
+		assertThat(heading("Check the details")).isVisible();
+
+		button("Cash in").click();
+		button("Statement").click();
+		button("Close").click();
+		assertThat(heading("Check the details")).isVisible();
+		button("Send ₱20.00").click();
+
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("80.00");
+		button("Cash in").click();
+		button("Close").click();
+		assertThat(this.page.getByText("Posted", exact())).hasCount(0);
+		assertThat(button("Send money")).isVisible();
+	}
+
+	/** The form may be for the same person and the same money. */
+	@Test
+	void payingARequestDropsAHalfFilledForm() {
+		this.wallet.openAccountWith("Form Payer", "100.00");
+		this.wallet.askForMoney(WalletApi.newKey(), this.wallet.openAccount("Form Friend"), "Form Payer", "5.00", "");
+		logInAs("Form Payer");
+		button("Send money").click();
+		field("Amount").fill("5");
+
+		button("Pay ₱5.00 to Fo••• F.").click();
+		button("Pay ₱5.00").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		button("Done").click();
+
+		assertThat(button("Send money")).isVisible();
+	}
+
 	@Test
 	void theAgentCashesInAndTheCustomerPaysAFriend() {
 		this.wallet.openAccount("Web Ana");
@@ -236,6 +297,45 @@ class WebAppTest {
 		button("Log out").click();
 		logInAs("Wrong Amount");
 		assertThat(entries().first()).containsText("Cash-in taken back");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "Cash in, Amount, Cash in for a customer", "Cash out, Code, Cash out for a customer" })
+	void theAgentReturnsToTheirFormAfterATakeBack(String mode, String field, String heading) {
+		cashInAsNewAgent("Taker " + mode, 2);
+		button(mode).click();
+		field(field).fill("123");
+		button("Take back ₱2.00 from Ta••• C.").click();
+		button("Keep it").click();
+		assertThat(heading(heading)).isVisible();
+		assertThat(field(field)).hasValue("123");
+		assertThat(button(mode)).hasAttribute("aria-pressed", "true");
+
+		button("Take back ₱2.00 from Ta••• C.").click();
+		button(mode).click();
+		assertThat(field(field)).hasValue("123");
+
+		button("Take back ₱2.00 from Ta••• C.").click();
+		button("Take back ₱2.00").click();
+		assertThat(entries().first()).containsText("Cash in, taken back");
+		assertThat(heading(heading)).isVisible();
+		assertThat(field(field)).hasValue("123");
+		assertThat(button(mode)).hasAttribute("aria-pressed", "true");
+	}
+
+	@Test
+	void theAgentGetsAnEmptyFormAfterAReceipt() {
+		cashInAsNewAgent("Taker Receipt", 1);
+		assertThat(heading("Counter")).isVisible();
+		enterPayment("Taker Receipt's Customer", "300");
+		button("Cash in ₱300.00").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+
+		button("Take back ₱1.00 from Ta••• C.").click();
+		button("Keep it").click();
+
+		assertThat(heading("Cash in for a customer")).isVisible();
+		assertThat(field("Amount")).hasValue("");
 	}
 
 	@Test

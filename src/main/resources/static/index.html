@@ -388,7 +388,7 @@
   </template>
 
   <template id="ask-form">
-    <form class="slip" method="post" novalidate>
+    <form class="slip" data-keep method="post" novalidate>
       <h2 tabindex="-1">Ask for money</h2>
       <p class="aside">The other person has 7 days to pay or decline.</p>
       <p class="notice" role="alert" hidden></p>
@@ -455,7 +455,7 @@
   </template>
 
   <template id="cash-out-form">
-    <div class="slip">
+    <div class="slip" data-keep>
       <h2 tabindex="-1">Cash out</h2>
       <p class="aside">You get a code to exchange for cash at a counter.</p>
       <p class="notice" role="alert" hidden></p>
@@ -498,7 +498,7 @@
   </template>
 
   <template id="pay-out-form">
-    <form class="slip" method="post" novalidate>
+    <form class="slip" data-keep method="post" novalidate>
       <h2 tabindex="-1">Cash out for a customer</h2>
       <p class="notice" role="alert" hidden></p>
       <div class="field">
@@ -530,7 +530,7 @@
   </template>
 
   <template id="payment-details">
-    <form class="slip" method="post" novalidate>
+    <form class="slip" data-keep method="post" novalidate>
       <h2 tabindex="-1" data-text="title"></h2>
       <p class="aside payment-limit" data-text="limit" hidden></p>
       <p class="notice" role="alert" hidden></p>
@@ -562,7 +562,7 @@
   </template>
 
   <template id="payment-review">
-    <div class="slip">
+    <div class="slip" data-keep>
       <h2 tabindex="-1">Check the details</h2>
       <dl>
         <div><dt>To</dt><dd><span data-text="name"></span> <span class="figures" data-text="mobileNumber"></span></dd></div>
