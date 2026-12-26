@@ -137,19 +137,36 @@ export function showCounter(app, profile, navigation) {
       closeLabel: 'Clear',
       onClose() {
         serveNextCustomer();
-        // The agent may have left without knowing the result, and then needs the current entries.
-        if (remind()) {
-          refreshEntries();
-        }
+        remindWithCurrentEntries();
       },
     });
   }
 
+  function servePayOut() {
+    startPayOut(desk, { unfinished, onPosted: refresh, onUnknown: remindWithCurrentEntries });
+  }
+
+  /** Returns whether there was anything to show. */
   function remind() {
-    return showReminder(desk, unfinished, {
+    const payment = unfinished.find();
+    if (!payment) {
+      return false;
+    }
+    const serveNext = () => switchTo(payment.kind === 'cash-out' ? 'pay-out' : 'cash-in');
+    // First, so that the buttons above the reminder match it.
+    serveNext();
+    showReminder(desk, unfinished, {
       onDone: ({ transactionId }) => refresh(transactionId),
-      onClose: serveNextCustomer,
+      onClose: serveNext,
     });
+    return true;
+  }
+
+  /** The agent may have left a step without knowing the result, and then has to look for it. */
+  function remindWithCurrentEntries() {
+    if (remind()) {
+      refreshEntries();
+    }
   }
 
   function takeBack(item) {
@@ -160,7 +177,7 @@ export function showCounter(app, profile, navigation) {
     startReversal(desk, item, { onDone: finish, onClose: finish });
   }
 
-  const modes = { 'cash-in': serveNextCustomer, 'pay-out': () => startPayOut(desk, { onPosted: refresh }) };
+  const modes = { 'cash-in': serveNextCustomer, 'pay-out': servePayOut };
   function switchTo(mode) {
     if (!canReplace(desk)) {
       return;

@@ -1,12 +1,15 @@
 import { askForMoney, cashIn, transfer } from './api.js';
 
 const PREFIX = 'wallet.unfinished.';
+const KEY = /^[0-9a-f]{32}$/;
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
 const KINDS = {
   transfer: { post: transfer, fields: ['fromAccountId', 'toAccountId', 'amount', 'note'] },
   'cash-in': { post: cashIn, fields: ['accountId', 'amount'] },
   ask: { post: askForMoney, fields: ['accountId', 'mobileNumber', 'amount', 'note'] },
+  // Can't be sent again from here: that takes the code of the customer, which must not be stored.
+  'cash-out': { fields: [] },
 };
 
 /**
@@ -40,10 +43,13 @@ export function unfinishedOf(userId) {
   return {
     find,
 
+    /** For a request that can't be sent again later. The person then only hears about it. */
+    remember,
+
     /**
      * Sends it for the first time or again.
      *
-     * @param payment.kind one of the KINDS
+     * @param payment.kind one of the KINDS that have a post
      * @param payment.key the idempotency key
      * @param payment.name masked name of the other person, if it is known
      * @param payment.body what the server gets
@@ -76,8 +82,10 @@ function isComplete(payment) {
   if (!payment || !Object.hasOwn(KINDS, payment.kind)) {
     return false;
   }
-  const { key, sentAt, body } = payment;
-  return typeof key === 'string' && typeof sentAt === 'number' && !Number.isNaN(new Date(sentAt).getTime())
-    && KINDS[payment.kind].fields.every((field) => typeof body?.[field] === 'string')
-    && AMOUNT.test(body.amount);
+  const { key, name, sentAt, body } = payment;
+  const { fields } = KINDS[payment.kind];
+  const isNamed = typeof name === 'string' || !fields.length || fields.includes('mobileNumber');
+  return KEY.test(key) && typeof sentAt === 'number' && !Number.isNaN(new Date(sentAt).getTime())
+    && isNamed && fields.every((field) => typeof body?.[field] === 'string')
+    && (!fields.includes('amount') || AMOUNT.test(body.amount));
 }
