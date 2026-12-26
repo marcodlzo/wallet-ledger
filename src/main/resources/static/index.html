@@ -110,6 +110,7 @@
           <p class="balance-amount"></p>
         </div>
         <p class="notice" role="alert" hidden></p>
+        <p class="confirmation" role="status"></p>
         <div class="desk">
           <div class="open-code" hidden>
             <p></p>
@@ -433,6 +434,23 @@
         <div data-field="note"><dt>Note</dt><dd data-text="note"></dd></div>
       </dl>
       <p class="aside">This can’t be undone. Only pay if you know this person and expected the request.</p>
+      <p class="notice" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="primary" data-action="confirm"></button>
+        <button type="button" class="secondary" data-action="back">Not now</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="decline-review">
+    <div class="slip">
+      <h2 tabindex="-1">Decline this request?</h2>
+      <dl>
+        <div><dt>From</dt><dd data-text="person"></dd></div>
+        <div><dt>Amount</dt><dd class="slip-amount" data-text="amount"></dd></div>
+        <div data-field="note"><dt>Note</dt><dd data-text="note"></dd></div>
+      </dl>
+      <p class="aside">This can’t be undone. They will see that you declined, and can ask you again.</p>
       <p class="notice" role="alert" hidden></p>
       <div class="actions">
         <button type="button" class="primary" data-action="confirm"></button>
