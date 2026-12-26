@@ -2304,6 +2304,14 @@ class WebAppTest {
 
 		assertThat(password()).hasAttribute("type", "text");
 		assertThat(password()).hasValue("correct-horse");
+		// People who speak to their computer say what they see, so the name has to start with that.
+		assertThat(button("Hide password")).hasText("Hide");
+		assertThat(button("Hide password")).not().hasAttribute("aria-pressed", Pattern.compile(".*"));
+
+		button("Hide password").click();
+
+		assertThat(password()).hasAttribute("type", "password");
+		assertThat(button("Show password")).hasText("Show");
 	}
 
 	@Test
