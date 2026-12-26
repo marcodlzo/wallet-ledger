@@ -3,6 +3,13 @@ import { onAction, render, show, showFieldErrors } from './dom.js';
 import { AMOUNT_ERROR, MOBILE_NUMBER_ERROR, parseAmount, parseMobileNumber, showPesos } from './format.js';
 import { offerRecentRecipients } from './recent.js';
 
+const CLOSED = {
+  PAID: 'They have paid it.',
+  DECLINED: 'They declined it.',
+  CANCELLED: 'You cancelled it. If you still want the money, ask again.',
+  EXPIRED: 'It expired without an answer. If you still want the money, ask again.',
+};
+
 /**
  * Lets a customer ask another person for money.
  *
@@ -71,8 +78,15 @@ export function startAsking(slot, asker, { unfinished, onSent, onClose }) {
   show(slot, view);
 }
 
-export function showSent(slot, { person, amount }, onClose) {
-  const view = render('ask-sent', { summary: `You asked ${person} for ${showPesos(amount)}.` });
+/** A retry gets the request of the first try, which can be closed by now. */
+export function showSent(slot, { person, amount, status }, onClose) {
+  const outcome = CLOSED[status];
+  const view = render('ask-sent', {
+    title: outcome ? 'This request is closed' : 'Your request is sent',
+    summary: `You asked ${person} for ${showPesos(amount)}.`,
+    advice: outcome ?? 'Your list of requests shows when it is paid or declined. '
+      + 'Not the person you meant? Cancel it there.',
+  });
   onAction(view, 'close', onClose);
   show(slot, view);
 }

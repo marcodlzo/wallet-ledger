@@ -1567,6 +1567,28 @@ class WebAppTest {
 		assertNothingIsUnfinishedAfterAReload("Ask Leaver");
 	}
 
+	@Test
+	void anUnfinishedRequestThatWasCancelledIsNotCalledSent() {
+		this.wallet.openAccount("Ask Canceller");
+		this.wallet.openAccount("Asked Never");
+		loseTheFirstReplyTo(REQUESTS);
+		logInAs("Ask Canceller");
+		button("Ask for money").click();
+		askForMoney("Asked Never", "50", "");
+		assertThat(button("Try again")).isVisible();
+		button("Close").click();
+		assertThat(heading("Check your last request for money")).isFocused();
+		requests().first().getByText("Cancel").click();
+		assertThat(requests()).hasCount(0);
+
+		button("Try again").click();
+
+		assertThat(heading("This request is closed")).isFocused();
+		assertThat(this.page.locator(".slip")).containsText("You asked As••• N. for ₱50.00.");
+		assertThat(this.page.locator(".slip")).containsText("You cancelled it");
+		assertThat(heading("Your request is sent")).hasCount(0);
+	}
+
 	/** The page can't try again, because it does not keep the code. */
 	@Test
 	void anUnfinishedCashOutIsMentionedWithoutItsCode() {
