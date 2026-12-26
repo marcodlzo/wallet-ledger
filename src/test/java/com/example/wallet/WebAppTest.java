@@ -1516,6 +1516,35 @@ class WebAppTest {
 	}
 
 	@Test
+	void anUnfinishedRequestIsShownAgain() {
+		this.wallet.openAccount("Ask Leaver");
+		this.wallet.openAccount("Asked Twice");
+		List<String> sent = new ArrayList<>();
+		loseTheFirstReplyTo(REQUESTS, sent);
+		logInAs("Ask Leaver");
+		button("Ask for money").click();
+		askForMoney("Asked Twice", "1,050", "Merienda");
+		assertThat(button("Try again")).isVisible();
+		button("Close").click();
+		assertThat(heading("Check your last request for money")).isFocused();
+		assertThat(requests()).hasCount(1);
+		button("Log out").click();
+
+		logInAs("Ask Leaver");
+
+		assertThat(heading("Check your last request for money")).isFocused();
+		assertThat(this.page.locator(".slip")).containsText(local(this.wallet.mobileNumberOf("Asked Twice")));
+		assertThat(this.page.locator(".slip")).containsText("₱1,050.00");
+		button("Try again").click();
+		assertThat(this.page.getByText("You asked As••• T. for ₱1,050.00.")).isVisible();
+		assertThat(sent).hasSize(2);
+		assertThat(sent.getFirst()).isEqualTo(sent.getLast());
+		button("Done").click();
+		assertThat(requests()).hasCount(1);
+		assertNothingIsUnfinishedAfterAReload("Ask Leaver");
+	}
+
+	@Test
 	void aServerErrorIsAlsoTreatedAsAnUnknownResult() {
 		this.wallet.openAccountWith("Server Error", "500.00");
 		this.wallet.openAccount("Friend");

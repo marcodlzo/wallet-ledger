@@ -1,4 +1,3 @@
-import { askForMoney } from './api.js';
 import { confirmOnce } from './confirm.js';
 import { onAction, render, show, showFieldErrors } from './dom.js';
 import { AMOUNT_ERROR, MOBILE_NUMBER_ERROR, parseAmount, parseMobileNumber, showPesos } from './format.js';
@@ -9,10 +8,11 @@ import { offerRecentRecipients } from './recent.js';
  *
  * @param asker.accountId where the money should go
  * @param asker.mobileNumber the number of the customer, who can't ask themselves
+ * @param unfinished see unfinishedOf
  * @param onSent called after the other person got the request
  * @param onClose called when the customer leaves these steps
  */
-export function startAsking(slot, asker, { onSent, onClose }) {
+export function startAsking(slot, asker, { unfinished, onSent, onClose }) {
   const view = render('ask-form');
   const inputs = [...view.querySelectorAll('input')];
   const [numberInput, amountInput, noteInput] = inputs;
@@ -44,13 +44,15 @@ export function startAsking(slot, asker, { onSent, onClose }) {
     },
     send(idempotencyKey) {
       lock(true);
-      return askForMoney({
+      const body = {
         accountId: asker.accountId,
         mobileNumber: parseMobileNumber(numberInput.value),
         amount: parseAmount(amountInput.value),
         note: noteInput.value.trim(),
-      }, idempotencyKey);
+      };
+      return unfinished.send({ kind: 'ask', key: idempotencyKey, body });
     },
+    forget: unfinished.forget,
     onDone(request) {
       showSent(slot, request, onClose);
       onSent();
@@ -69,7 +71,7 @@ export function startAsking(slot, asker, { onSent, onClose }) {
   show(slot, view);
 }
 
-function showSent(slot, { person, amount }, onClose) {
+export function showSent(slot, { person, amount }, onClose) {
   const view = render('ask-sent', { summary: `You asked ${person} for ${showPesos(amount)}.` });
   onAction(view, 'close', onClose);
   show(slot, view);

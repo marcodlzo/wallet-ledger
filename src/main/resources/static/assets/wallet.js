@@ -229,8 +229,9 @@ export async function showWallet(app, profile, navigation) {
   });
   onAction(view, 'security', navigation.goToSecurity);
   onAction(view, 'logout', navigation.logOut);
-  onAction(view, 'ask', () => startAsking(
-    desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, { onSent: refresh, onClose: clearDesk }));
+  onAction(view, 'ask', () => startAsking(desk, { accountId: account.id, mobileNumber: profile.mobileNumber }, {
+    unfinished, onSent: refresh, onClose: clearDeskAndRemind,
+  }));
   onAction(view, 'view-code', () => showCode(desk, openCode, { onEnded: onCodeEnded, onClose: clearDesk }));
   onAction(view, 'cash-out', () => startCashOut(desk, account.id, {
     checkAmount, onCreated: onCodeCreated, onEnded: onCodeEnded, onClose: clearDesk,
