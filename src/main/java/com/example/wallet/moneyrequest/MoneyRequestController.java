@@ -31,6 +31,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/money-requests")
 class MoneyRequestController {
 
+	/**
+	 * No control characters, and no half of a character that takes two, such as an emoji. The database
+	 * would change such a half, and then a retry would look like a different request.
+	 */
+	private static final String STORABLE_TEXT = "[^\\p{Cntrl}\\p{Cs}]*";
+
 	private final MoneyRequestService requests;
 
 	private final BlockService blocks;
@@ -87,7 +93,7 @@ class MoneyRequestController {
 
 	record AskRequest(@NotNull UUID accountId, @NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,
 			@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
-			@Size(max = 100) @Pattern(regexp = "\\P{Cntrl}*") String note) {
+			@Size(max = 100) @Pattern(regexp = STORABLE_TEXT) String note) {
 	}
 
 	record RequestPayment(@NotNull UUID fromAccountId) {

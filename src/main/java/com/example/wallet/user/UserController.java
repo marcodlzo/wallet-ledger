@@ -25,7 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 class UserController {
 
-	private static final String NO_CONTROL_CHARACTERS = "\\P{Cntrl}*";
+	/**
+	 * No control characters, and no half of a character that takes two, such as an emoji. The database
+	 * would change such a half.
+	 */
+	private static final String STORABLE_TEXT = "[^\\p{Cntrl}\\p{Cs}]*";
 
 	private final UserService users;
 
@@ -65,7 +69,7 @@ class UserController {
 	}
 
 	record RegisterRequest(@NotNull @Pattern(regexp = User.PH_MOBILE_NUMBER) String mobileNumber,
-			@NotBlank @Size(max = 100) @Pattern(regexp = NO_CONTROL_CHARACTERS) String fullName,
+			@NotBlank @Size(max = 100) @Pattern(regexp = STORABLE_TEXT) String fullName,
 			@NotNull @Size(min = User.MIN_PASSWORD_LENGTH, max = User.MAX_PASSWORD_LENGTH) String password) {
 	}
 

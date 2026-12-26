@@ -70,9 +70,17 @@ class UserApiTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "", "  ", "Dina\\u0000" })
+	@ValueSource(strings = { "", "  ", "Dina\\u0000", "Dina \\ud83d" })
 	void rejectsUnusableNames(String fullName) {
 		assertThat(this.wallet.register(newMobileNumber(), fullName, PASSWORD)).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	void acceptsANameWithAnEmoji() {
+		MvcTestResult registered = this.wallet.register(newMobileNumber(), "Dina 😀", PASSWORD);
+
+		assertThat(registered).hasStatus(HttpStatus.CREATED);
+		assertThat(read(registered, "$.fullName")).isEqualTo("Dina 😀");
 	}
 
 	@Test
