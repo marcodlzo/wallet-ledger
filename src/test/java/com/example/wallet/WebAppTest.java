@@ -1633,6 +1633,24 @@ class WebAppTest {
 		assertThat(heading("Check your last cash-out")).hasCount(0);
 	}
 
+	/** The receipt says that cash is due, and nobody saw it. */
+	@Test
+	void aCashOutThatIsAnsweredAfterLoggingOutIsMentioned() {
+		UUID account = this.wallet.openAccountWith("Cash Waiter", "1000.00");
+		String code = WalletApi.read(this.wallet.cashOutCodeAs("Cash Waiter", account, "400.00"), "$.code");
+		cashInAsNewAgent("Hasty Agent", 0);
+		assertThat(heading("Counter")).isVisible();
+		Runnable answer = holdTheAnswerFrom("**/api/cash-outs", () -> enterCode("Cash Waiter", code));
+		button("Log out").click();
+		assertThat(heading("Log in")).isVisible();
+		answer.run();
+
+		logInAs("Hasty Agent");
+
+		assertThat(heading("Check your last cash-out")).isFocused();
+		assertThat(entries().first()).containsText("−400.00");
+	}
+
 	@Test
 	void aCashOutWithAKnownResultIsNotMentionedAgain() {
 		UUID account = this.wallet.openAccountWith("Cash Settled", "1000.00");

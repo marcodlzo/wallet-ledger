@@ -82,8 +82,8 @@ export function showReminder(slot, unfinished, { onDone, onClose }) {
 /** Only the entries can tell what happened, and the used code protects against paying out twice. */
 function showCashOutReminder(slot, unfinished, { key, sentAt }, onClose) {
   const view = render('unfinished-cash-out');
-  showNotice(view, `The server did not answer on ${showDay(sentAt)} at ${showTime(sentAt)}, `
-    + 'so a cash-out may or may not have gone through.');
+  showNotice(view, `This page did not show the result of a cash-out on ${showDay(sentAt)} at ${
+    showTime(sentAt)}, so it may or may not have gone through.`);
   onAction(view, 'close', () => {
     release(view);
     unfinished.forget(key);

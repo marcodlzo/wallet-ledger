@@ -39,7 +39,12 @@ export function startPayOut(slot, { unfinished, onPosted, onUnknown }) {
       unfinished.remember({ kind: 'cash-out', key: idempotencyKey });
       return payOut({ mobileNumber: parseMobileNumber(numberInput.value), code: readCode() }, idempotencyKey);
     },
-    forget: unfinished.forget,
+    forget(idempotencyKey) {
+      // After a logout nobody sees the receipt, so the next login has to mention that cash may be due.
+      if (view.isConnected) {
+        unfinished.forget(idempotencyKey);
+      }
+    },
     onDone(receipt) {
       showReceipt(slot, receipt, restart);
       onPosted(receipt.transactionId);
