@@ -1446,17 +1446,19 @@ class WebAppTest {
 
 	/** Left behind by another version of the page, or changed by something else. */
 	@ParameterizedTest
-	@ValueSource(strings = { "{", "null", "[]", "{\"kind\":\"toString\"}",
-			"{\"kind\":\"transfer\",\"key\":\"1\",\"name\":\"Fr•••\",\"sentAt\":1}",
-			"{\"kind\":\"transfer\",\"key\":\"1\",\"name\":\"Fr•••\",\"sentAt\":1,\"body\":{\"fromAccountId\":\"1\","
-					+ "\"toAccountId\":\"2\",\"amount\":\"much\",\"note\":\"\"}}",
-			"{\"kind\":\"transfer\",\"key\":\"1\",\"name\":\"Fr•••\",\"sentAt\":1e99,\"body\":{\"fromAccountId\":\"1\","
-					+ "\"toAccountId\":\"2\",\"amount\":\"5\",\"note\":\"\"}}" })
+	@ValueSource(strings = { "{", "null", "[]", "{'kind':'toString'}", "{'kind':'transfer','key':KEY,'name':'Fr','sentAt':1}",
+			"{'kind':'transfer','key':KEY,'name':'Fr','sentAt':1,'body':{IDS,'amount':'much','note':''}}",
+			"{'kind':'transfer','key':KEY,'name':'Fr','sentAt':1e99,'body':{IDS,'amount':'5','note':''}}",
+			"{'kind':'transfer','key':KEY,'sentAt':1,'body':{IDS,'amount':'5','note':''}}",
+			"{'kind':'transfer','key':'','name':'Fr','sentAt':1,'body':{IDS,'amount':'5','note':''}}" })
 	void unreadableMemoryOfAPaymentIsIgnored(String stored) {
+		String json = stored.replace("KEY", "'" + "0123456789abcdef".repeat(2) + "'")
+			.replace("IDS", "'fromAccountId':'1','toAccountId':'2'")
+			.replace('\'', '"');
 		String person = "Odd Memory " + Integer.toHexString(stored.hashCode());
 		this.wallet.openAccountWith(person, "500.00");
 		this.page.evaluate("([name, value]) => sessionStorage.setItem(name, value)",
-				List.of("wallet.unfinished." + this.wallet.userId(person), stored));
+				List.of("wallet.unfinished." + this.wallet.userId(person), json));
 
 		logInAs(person);
 
@@ -1542,6 +1544,92 @@ class WebAppTest {
 		button("Done").click();
 		assertThat(requests()).hasCount(1);
 		assertNothingIsUnfinishedAfterAReload("Ask Leaver");
+	}
+
+	/** The page can't try again, because it does not keep the code. */
+	@Test
+	void anUnfinishedCashOutIsMentionedWithoutItsCode() {
+		UUID account = this.wallet.openAccountWith("Cash Forgetter", "1000.00");
+		String code = WalletApi.read(this.wallet.cashOutCodeAs("Cash Forgetter", account, "400.00"), "$.code");
+		AtomicInteger requests = new AtomicInteger();
+		this.page.route("**/api/cash-outs", (route) -> {
+			if (requests.incrementAndGet() == 1) {
+				route.fetch();
+				route.abort();
+			}
+			else {
+				route.fulfill(new Route.FulfillOptions().setStatus(429)
+					.setHeaders(Map.of("Retry-After", "900"))
+					.setContentType("application/problem+json")
+					.setBody("{\"title\":\"Too many attempts\"}"));
+			}
+		});
+		cashInAsNewAgent("Waiting Agent", 0);
+		assertThat(heading("Counter")).isVisible();
+		enterCode("Cash Forgetter", code);
+		assertThat(button("Try again")).isVisible();
+		button("Try again").click();
+		assertThat(this.page.locator(".desk").getByRole(AriaRole.ALERT)).containsText("Try again in 15 minutes.");
+		button("Log out").click();
+		String stored = (String) this.page.evaluate("JSON.stringify(sessionStorage)");
+		assertThat(stored).contains("wallet.unfinished.")
+			.doesNotContain("\"" + code, code + "\"", this.wallet.mobileNumberOf("Cash Forgetter").substring(3), "code");
+
+		logInAs("Waiting Agent");
+
+		assertThat(heading("Check your last cash-out")).isFocused();
+		assertThat(this.page.locator(".desk").getByRole(AriaRole.ALERT)).containsText("may or may not have gone through");
+		assertThat(button("Cash out")).hasAttribute("aria-pressed", "true");
+		assertThat(entries().first()).containsText("−400.00");
+		button("Cash in").click();
+		assertThat(heading("Check your last cash-out")).isFocused();
+		button("I have checked").click();
+		assertThat(heading("Cash out for a customer")).isFocused();
+		this.page.reload();
+		assertThat(heading("Counter")).isFocused();
+		assertThat(heading("Check your last cash-out")).hasCount(0);
+	}
+
+	@Test
+	void aCashOutWithAKnownResultIsNotMentionedAgain() {
+		UUID account = this.wallet.openAccountWith("Cash Settled", "1000.00");
+		String code = WalletApi.read(this.wallet.cashOutCodeAs("Cash Settled", account, "400.00"), "$.code");
+		cashInAsNewAgent("Settled Agent", 0);
+		assertThat(heading("Counter")).isVisible();
+		enterCode("Cash Settled", code.equals("000000") ? "000001" : "000000");
+		assertThat(this.page.locator(".desk").getByRole(AriaRole.ALERT)).containsText("Don’t pay out any cash");
+		this.page.reload();
+		assertThat(heading("Counter")).isFocused();
+		assertThat(heading("Check your last cash-out")).hasCount(0);
+
+		enterCode("Cash Settled", code);
+		assertThat(this.page.getByText("Give ₱400.00 to Ca••• S.")).isVisible();
+
+		this.page.reload();
+		assertThat(heading("Counter")).isFocused();
+		assertThat(heading("Check your last cash-out")).hasCount(0);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "195, 400, 16", "390, 800, 32", "320, 640, 32" })
+	void anUnfinishedPaymentFitsASmallPhone(int width, int height, int fontSize) {
+		String person = "Small Unfinished " + width;
+		this.wallet.openAccountWith(person, "1234567.89");
+		this.wallet.openAccount("Friend");
+		this.page.setViewportSize(width, height);
+		this.page.evaluate("(size) => { document.documentElement.style.fontSize = `${size}px`; }", fontSize);
+		this.page.route(PAYMENTS, Route::abort);
+		logInAs(person);
+		button("Send money").click();
+		field("Note (optional)").fill("x".repeat(100));
+		enterPayment("Friend", "12345");
+		button("Send ₱12,345.00").click();
+		button("Close").click();
+
+		assertThat(heading("Check your last payment")).isFocused();
+		assertThat(heading("Check your last payment")).isInViewport();
+		assertIsReadable(this.page.locator(".slip-amount"), fontSize);
+		assertFitsTheWidth(width);
 	}
 
 	@Test

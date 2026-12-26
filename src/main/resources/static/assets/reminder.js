@@ -1,6 +1,6 @@
 import { showSent } from './ask.js';
 import { confirmOnce } from './confirm.js';
-import { render, show } from './dom.js';
+import { hold, onAction, release, render, show, showNotice } from './dom.js';
 import { showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { showReceipt } from './payment.js';
 
@@ -26,18 +26,21 @@ const TEXTS = {
 };
 
 /**
- * Shows what this person sent before they left the page without knowing the result. They can send
- * the same request again, or dismiss it.
+ * Shows what this person sent before they left the page without knowing the result, if anything.
+ * They can send the same request again, or dismiss it.
  *
  * @param unfinished see unfinishedOf
  * @param onDone called after it went through
  * @param onClose called when the person leaves this step
- * @returns whether there is anything to show
  */
 export function showReminder(slot, unfinished, { onDone, onClose }) {
   const payment = unfinished.find();
   if (!payment) {
-    return false;
+    return;
+  }
+  if (payment.kind === 'cash-out') {
+    showCashOutReminder(slot, unfinished, payment, onClose);
+    return;
   }
   const { kind, key, name, sentAt, body } = payment;
   const { title, advice, label } = TEXTS[kind];
@@ -74,7 +77,20 @@ export function showReminder(slot, unfinished, { onDone, onClose }) {
     explain: (error) => `This did not go through. ${explain(error)}`,
   });
   show(slot, view);
-  return true;
+}
+
+/** Only the entries can tell what happened, and the used code protects against paying out twice. */
+function showCashOutReminder(slot, unfinished, { key, sentAt }, onClose) {
+  const view = render('unfinished-cash-out');
+  showNotice(view, `The server did not answer on ${showDay(sentAt)} at ${showTime(sentAt)}, `
+    + 'so a cash-out may or may not have gone through.');
+  onAction(view, 'close', () => {
+    release(view);
+    unfinished.forget(key);
+    onClose();
+  });
+  hold(view);
+  show(slot, view);
 }
 
 function explain(error) {

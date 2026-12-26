@@ -6,13 +6,15 @@ import { MOBILE_NUMBER_ERROR, parseMobileNumber, showPesos } from './format.js';
 /**
  * Lets an agent exchange the code of a customer for cash.
  *
+ * @param unfinished see unfinishedOf
  * @param onPosted called with the id of the cash-out
+ * @param onUnknown called when the agent leaves without knowing the result
  */
-export function startPayOut(slot, { onPosted }) {
+export function startPayOut(slot, { unfinished, onPosted, onUnknown }) {
   const view = render('pay-out-form');
   const [numberInput, codeInput] = view.querySelectorAll('input');
   const readCode = () => codeInput.value.replace(/\s/g, '');
-  const restart = () => startPayOut(slot, { onPosted });
+  const restart = () => startPayOut(slot, { unfinished, onPosted, onUnknown });
 
   // While the result is unknown, a change would turn "try again" into a different cash-out.
   function lock(locked) {
@@ -33,14 +35,20 @@ export function startPayOut(slot, { onPosted }) {
     },
     send(idempotencyKey) {
       lock(true);
+      // Without the code, which is a secret.
+      unfinished.remember({ kind: 'cash-out', key: idempotencyKey });
       return payOut({ mobileNumber: parseMobileNumber(numberInput.value), code: readCode() }, idempotencyKey);
     },
+    forget: unfinished.forget,
     onDone(receipt) {
       showReceipt(slot, receipt, restart);
       onPosted(receipt.transactionId);
     },
     onBack: restart,
-    onClose: restart,
+    onClose() {
+      restart();
+      onUnknown();
+    },
     explain(error) {
       lock(false);
       return error.title === 'Insufficient funds'
