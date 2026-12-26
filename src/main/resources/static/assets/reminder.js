@@ -10,6 +10,12 @@ const TEXTS = {
       + 'Dismiss this if it is there, or if you no longer want to send it.',
     label: (amount) => `Send ${amount}`,
   },
+  'cash-in': {
+    title: 'Check your last cash-in',
+    advice: 'Look for it in the latest entries first. If it is not there, trying again adds the money now. '
+      + 'Dismiss this if it is there, or if the customer has their cash back.',
+    label: (amount) => `Cash in ${amount}`,
+  },
 };
 
 /**
