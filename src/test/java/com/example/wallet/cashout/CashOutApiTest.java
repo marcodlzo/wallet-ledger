@@ -214,6 +214,52 @@ class CashOutApiTest {
 		assertThat(this.wallet.cashOut(newKey(), "Payout Bystander", codeOfOther)).hasStatus(HttpStatus.CREATED);
 	}
 
+	/** If the code ended later or on its own, a failure in between would leave a thief with a login or with the cash. */
+	@Test
+	void loggingOutADeviceAndEndingItsCodeAreOneTransaction() {
+		UUID account = this.wallet.openAccountWith("Payout Together", "1000.00");
+		newCode("Payout Together", account, "100.00");
+		String stolen = this.wallet.tokenOf("Payout Together");
+		String owner = logInAgain("Payout Together");
+		String session = firstSessionOf(owner);
+
+		this.transaction.executeWithoutResult((status) -> {
+			assertThat(this.wallet.deleteWithToken(owner, "/api/sessions/" + session))
+				.hasStatus(HttpStatus.NO_CONTENT);
+			assertThat(this.wallet.getWithToken(owner, "/api/cash-out-codes")).hasStatus(HttpStatus.NO_CONTENT);
+			status.setRollbackOnly();
+		});
+
+		assertThat(this.wallet.getWithToken(owner, "/api/cash-out-codes")).hasStatusOk();
+		assertThat(this.wallet.getWithToken(stolen, "/api/me")).hasStatusOk();
+	}
+
+	/** Stops the change at the code. Nobody may see the new password or the ended logins before the code has ended too. */
+	@Test
+	@Timeout(60)
+	void aPasswordChangeIsNotSavedBeforeTheCodeEnds() throws Exception {
+		UUID account = this.wallet.openAccountWith("Payout Atomic", "1000.00");
+		newCode("Payout Atomic", account, "100.00");
+		String stolen = this.wallet.tokenOf("Payout Atomic");
+		String owner = logInAgain("Payout Atomic");
+
+		CompletableFuture<MvcTestResult> change = this.transaction.execute((status) -> {
+			this.jdbc.sql("SELECT 1 FROM cash_out_codes WHERE account_id = ? FOR UPDATE")
+				.param(account)
+				.query()
+				.singleValue();
+			CompletableFuture<MvcTestResult> started = CompletableFuture
+				.supplyAsync(() -> changePassword(owner, PASSWORD));
+			waitUntilSomeoneIsBlockedByThisTransaction(this.jdbc);
+			assertThat(this.wallet.getWithToken(stolen, "/api/me")).hasStatusOk();
+			return started;
+		});
+
+		assertThat(change.get()).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(this.wallet.getWithToken(stolen, "/api/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(this.wallet.getWithToken(owner, "/api/cash-out-codes")).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
 	@Test
 	void closingNoSessionOfYourOwnKeepsAllCodes() {
 		UUID account = this.wallet.openAccountWith("Payout Calm", "1000.00");
