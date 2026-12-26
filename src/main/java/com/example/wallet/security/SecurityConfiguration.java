@@ -1,6 +1,7 @@
 package com.example.wallet.security;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.Base64;
 
 import javax.crypto.SecretKey;
@@ -22,6 +23,7 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -143,7 +145,10 @@ class SecurityConfiguration {
 	@Bean
 	JwtDecoder jwtDecoder(SecretKey jwtKey, OAuth2TokenValidator<Jwt> sessionValidator) {
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtKey).build();
-		decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(sessionValidator));
+		// By default, a token works for a minute longer, for servers whose clocks differ. This application
+		// issues its own tokens, and they never say that they only start to work later.
+		JwtTimestampValidator expiry = new JwtTimestampValidator(Duration.ZERO);
+		decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(expiry, sessionValidator));
 		return decoder;
 	}
 

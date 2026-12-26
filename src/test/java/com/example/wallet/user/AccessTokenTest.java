@@ -65,6 +65,14 @@ class AccessTokenTest {
 		assertThat(this.wallet.getWithToken(token, "/api/accounts")).hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
+	/** By default, Spring Security accepts a token for another minute. */
+	@Test
+	void aTokenStopsWorkingAsSoonAsItExpires() {
+		String token = token(this.applicationEncoder, Instant.now().minusSeconds(3));
+
+		assertThat(this.wallet.getWithToken(token, "/api/accounts")).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
 	@Test
 	void aTokenExpires30MinutesAfterTheLogin() {
 		Jwt token = this.applicationDecoder.decode(this.wallet.tokenOf("Ana"));
