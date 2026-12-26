@@ -487,6 +487,29 @@ class CashOutApiTest {
 		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
 	}
 
+	/** Otherwise agents who work together would have 5 guesses each. */
+	@Test
+	void allAgentsShareTheGuessesForACustomer() {
+		UUID account = this.wallet.openAccountWith("Payout Ganged", "1000.00");
+		String code = newCode("Payout Ganged", account, "100.00");
+		String wrong = code.startsWith("1") ? "200000" : "100000";
+		String otherAgent = agentTokenOf("Payout Other Agent");
+
+		for (int i = 0; i < 3; i++) {
+			assertThat(this.wallet.cashOut(newKey(), "Payout Ganged", wrong))
+				.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		}
+		for (int i = 0; i < 2; i++) {
+			assertThat(this.wallet.cashOutWithToken(otherAgent, newKey(), "Payout Ganged", wrong))
+				.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		}
+
+		assertThat(this.wallet.cashOutWithToken(otherAgent, newKey(), "Payout Ganged", code))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(this.wallet.cashOut(newKey(), "Payout Ganged", code)).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("1000.00");
+	}
+
 	/** Otherwise an agent could go on guessing forever, with an old cash-out sent again after every 4 guesses. */
 	@Test
 	void retryingAnOldCashOutDoesNotAllowMoreGuesses() {
@@ -624,6 +647,12 @@ class CashOutApiTest {
 
 	private String statusOf(MvcTestResult newCode) {
 		return read(this.wallet.getAs("Payout Watcher", "/api/cash-out-codes/" + read(newCode, "$.id")), "$.status");
+	}
+
+	/** Makes the person an agent. The role is in the token, so it takes a new login. */
+	private String agentTokenOf(String person) {
+		this.jdbc.sql("UPDATE users SET role = 'AGENT' WHERE id = ?").param(this.wallet.userId(person)).update();
+		return logInAgain(person);
 	}
 
 	/** A second login of the same person, whose first one made the codes. */
