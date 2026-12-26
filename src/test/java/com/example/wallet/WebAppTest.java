@@ -241,6 +241,25 @@ class WebAppTest {
 		assertThat(button("Send money")).isVisible();
 	}
 
+	/** The form would send the same money again, with a key of its own. */
+	@Test
+	void aRequestWithAnUnknownResultDropsAHalfFilledForm() {
+		this.wallet.openAccountWith("Form Loser", "100.00");
+		this.wallet.askForMoney(WalletApi.newKey(), this.wallet.openAccount("Form Friend"), "Form Loser", "5.00", "");
+		loseTheFirstReplyTo(REQUESTS + "/*/payment");
+		logInAs("Form Loser");
+		button("Send money").click();
+		field("Amount").fill("5");
+		button("Pay ₱5.00 to Fo••• F.").click();
+		button("Pay ₱5.00").click();
+		assertThat(button("Try again")).isVisible();
+
+		button("Close").click();
+
+		assertThat(button("Send money")).isFocused();
+		assertThat(balance()).hasText("₱95.00");
+	}
+
 	@Test
 	void theAgentCashesInAndTheCustomerPaysAFriend() {
 		this.wallet.openAccount("Web Ana");
@@ -3468,6 +3487,39 @@ class WebAppTest {
 		this.page.goBack();
 
 		assertThat(button("Send money")).isFocused();
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonReturnsFromTheReviewToTheFilledForm() {
+		this.wallet.openAccountWith("Back Review", "100.00");
+		this.wallet.openAccount("Friend");
+		logInAs("Back Review");
+		button("Send money").click();
+		field("Note (optional)").fill("Merienda");
+		enterPayment("Friend", "12");
+		assertThat(heading("Check the details")).isFocused();
+
+		this.page.goBack();
+		assertThat(field("Amount")).hasValue("12");
+		assertThat(field("Note (optional)")).hasValue("Merienda");
+		this.page.goBack();
+
+		assertThat(button("Send money")).isFocused();
+		assertTheBackButtonLeaves();
+	}
+
+	@Test
+	void theBackButtonReturnsFromTheReviewToTheFormOfTheAgent() {
+		this.wallet.openAccount("Back Customer");
+		cashInAsNewAgent("Back Reviewer", 0);
+		assertThat(heading("Counter")).isVisible();
+		enterPayment("Back Customer", "300");
+		assertThat(heading("Check the details")).isFocused();
+
+		this.page.goBack();
+
+		assertThat(field("Amount")).hasValue("300");
 		assertTheBackButtonLeaves();
 	}
 

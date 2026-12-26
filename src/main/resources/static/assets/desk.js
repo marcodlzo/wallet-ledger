@@ -46,6 +46,13 @@ export function deskOf(slot, { isAtRest, showRest }) {
       placeChanged();
     },
 
+    /** Returns false if the step that is open has none before it. Those that do have a "data-previous" button. */
+    returnToPreviousStep() {
+      const button = slot.querySelector('[data-previous]');
+      button?.click();
+      return Boolean(button);
+    },
+
     /** See definePlace. */
     depth: () => (kept ? depthOf(kept) + 1 : depthOf(slot.firstElementChild)),
 
