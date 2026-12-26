@@ -228,6 +228,16 @@ export function blockRequester(requestId) {
   return request('POST', `/money-requests/${requestId}/block`);
 }
 
+/** The people who can't ask this person for money, with the last one first. */
+export function getBlockedPeople() {
+  return request('GET', '/blocked-people');
+}
+
+/** @param id the one from the list of blocked people */
+export function unblock(id) {
+  return request('DELETE', `/blocked-people/${id}`);
+}
+
 export function cancelMoneyRequest(id) {
   return request('DELETE', `/money-requests/${id}`);
 }
