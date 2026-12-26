@@ -1485,6 +1485,37 @@ class WebAppTest {
 	}
 
 	@Test
+	void anUnfinishedCashInIsShownAgainToTheAgent() {
+		UUID account = this.wallet.openAccount("Counter Leaver");
+		List<String> sent = new ArrayList<>();
+		loseTheFirstReplyTo("**/api/cash-ins", sent);
+		cashInAsNewAgent("Leaving Agent", 0);
+		assertThat(heading("Counter")).isVisible();
+		enterPayment("Counter Leaver", "300");
+		button("Cash in ₱300.00").click();
+		assertThat(button("Try again")).isVisible();
+		button("Close").click();
+		assertThat(heading("Check your last cash-in")).isFocused();
+		assertThat(entries()).hasCount(1);
+		button("Log out").click();
+
+		logInAs("Leaving Agent");
+
+		assertThat(heading("Check your last cash-in")).isFocused();
+		assertThat(this.page.locator(".slip")).containsText("Co••• L.");
+		button("Cash out").click();
+		assertThat(button("Cash in")).hasAttribute("aria-pressed", "true");
+		button("Try again").click();
+		assertThat(this.page.getByText("Posted", exact())).isVisible();
+		assertThat(sent).hasSize(2);
+		assertThat(sent.getFirst()).isEqualTo(sent.getLast());
+		assertThat(this.wallet.balanceOf(account)).isEqualTo("300.00");
+		button("Done").click();
+		assertThat(field("Mobile number")).isVisible();
+		assertNothingIsUnfinishedAfterAReload("Counter");
+	}
+
+	@Test
 	void aServerErrorIsAlsoTreatedAsAnUnknownResult() {
 		this.wallet.openAccountWith("Server Error", "500.00");
 		this.wallet.openAccount("Friend");

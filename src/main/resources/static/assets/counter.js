@@ -1,15 +1,18 @@
-import { cashIn, getCounterEntries, getCounterTotals } from './api.js';
+import { getCounterEntries, getCounterTotals } from './api.js';
 import { canReplace, onAction, render, replaceRows, show, showNotice, whileBusy } from './dom.js';
 import { showAmount, showChange, showDay, showMobileNumber, showPesos, showTime, toIsoDay } from './format.js';
 import { startPayment } from './payment.js';
 import { startPayOut } from './pay-out.js';
+import { showReminder } from './reminder.js';
 import { startReversal } from './reversal.js';
+import { unfinishedOf } from './unfinished.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function showCounter(app, profile, navigation) {
   const view = render('counter-view', { mobileNumber: showMobileNumber(profile.mobileNumber) });
   const desk = view.querySelector('.desk');
+  const unfinished = unfinishedOf(profile.id);
   const drawerPart = view.querySelector('.drawer-part');
   const drawer = drawerPart.querySelector('.drawer');
   const daysAgo = drawerPart.querySelector('select');
@@ -126,9 +129,25 @@ export function showCounter(app, profile, navigation) {
       warning: 'Make sure the name matches. You can take a cash-in back for 15 minutes, '
         + 'but only while the customer still has the money.',
       check: () => ({}),
-      post: ({ accountId, amount }, key) => cashIn({ accountId, amount }, key),
+      post: ({ accountId, name, amount }, key) => unfinished.send({
+        kind: 'cash-in', key, name, body: { accountId, amount },
+      }),
+      forget: unfinished.forget,
       onPosted: ({ transactionId }) => refresh(transactionId),
       closeLabel: 'Clear',
+      onClose() {
+        serveNextCustomer();
+        // The agent may have left without knowing the result, and then needs the current entries.
+        if (remind()) {
+          refreshEntries();
+        }
+      },
+    });
+  }
+
+  function remind() {
+    return showReminder(desk, unfinished, {
+      onDone: ({ transactionId }) => refresh(transactionId),
       onClose: serveNextCustomer,
     });
   }
@@ -162,6 +181,7 @@ export function showCounter(app, profile, navigation) {
   switchTo('cash-in');
   show(app, view);
   refresh();
+  remind();
 }
 
 function showTotals(drawer, { received, paidOut, change }) {

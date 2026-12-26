@@ -1,10 +1,11 @@
-import { transfer } from './api.js';
+import { cashIn, transfer } from './api.js';
 
 const PREFIX = 'wallet.unfinished.';
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
 const KINDS = {
   transfer: { post: transfer, fields: ['fromAccountId', 'toAccountId', 'amount', 'note'] },
+  'cash-in': { post: cashIn, fields: ['accountId', 'amount'] },
 };
 
 /**
