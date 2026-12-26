@@ -42,10 +42,12 @@ function showOffline(view) {
 /** People choose longer passwords when they can check what they typed. */
 function watchShowButton(button) {
   const input = button.closest('.field').querySelector('input');
+  const subject = button.getAttribute('aria-label').replace('Show ', '');
   button.addEventListener('click', () => {
     const visible = input.type === 'password';
     input.type = visible ? 'text' : 'password';
+    // The name says the same as the text, so a pressed state would contradict it: "Hide password, pressed".
     button.textContent = visible ? 'Hide' : 'Show';
-    button.setAttribute('aria-pressed', visible);
+    button.setAttribute('aria-label', `${button.textContent} ${subject}`);
   });
 }
