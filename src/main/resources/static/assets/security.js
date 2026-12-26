@@ -44,8 +44,8 @@ function toRow(view, { id, device, createdAt, current }) {
   close.hidden = current;
   close.addEventListener('click', () => whileBusy(close, async () => {
     showNotice(view, null);
-    // The server also ends the cash-out code.
-    const failure = await closeSession(id).then(() => forgetDigits(), (error) => error);
+    // This may also end the cash-out code. The wallet finds out when it is shown again.
+    const failure = await closeSession(id).then(() => null, (error) => error);
     const sessions = await showDevices(view);
     if (failure instanceof NoReplyError) {
       // Only the reply may be lost, so the list knows best.
