@@ -8,7 +8,7 @@ import { onAction, render, replaceRows, revealNotice, show, showNotice, whileBus
 import { describe, showEntry } from './entry.js';
 import { centavos, showAmount, showChange, showDay, showMobileNumber, showPesos, showTime } from './format.js';
 import { startPayment } from './payment.js';
-import { showRequests, startPayingRequest } from './requests.js';
+import { showRequests, startBlocking, startPayingRequest } from './requests.js';
 import { startStatement } from './statement.js';
 
 /** @param navigation.isCurrent returns false if the person left, or logged out, during the load */
@@ -101,6 +101,7 @@ export async function showWallet(app, profile, navigation) {
     showRequests(view.querySelector('.requests'), await getMoneyRequests(), entriesHeading, {
       onPay: (request) => startPayingRequest(desk, request, account.id, { onPosted: refresh, onClose: clearDesk }),
       onDecline: ({ id }) => endRequest(() => declineMoneyRequest(id)),
+      onBlock: (request) => startBlocking(desk, request, { onClose: clearDesk }),
       onCancel: ({ id }) => endRequest(() => cancelMoneyRequest(id)),
     });
   }
