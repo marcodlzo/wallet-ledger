@@ -2227,6 +2227,47 @@ class WebAppTest {
 	}
 
 	@Test
+	void theLimitIsShownEvenIfTheBalanceCannotBeLoaded() {
+		this.wallet.openAccountWith("Half Answer", "100.00");
+		logInAs("Half Answer");
+		assertThat(balance()).hasText("₱100.00");
+		this.page.route("**/api/accounts/*", Route::abort);
+
+		button("Send money").click();
+
+		assertThat(this.page.getByText("You have ₱100.00 to send.")).isVisible();
+	}
+
+	@Test
+	void theBalanceInTheFormChangesWithTheWallet() {
+		UUID account = this.wallet.openAccount("Topped Up");
+		logInAs("Topped Up");
+		button("Send money").click();
+		assertThat(this.page.getByText("Your wallet is empty.")).isVisible();
+		this.wallet.cashIn(WalletApi.newKey(), account, "500.00");
+
+		this.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+
+		assertThat(this.page.getByText("You have ₱500.00 to send.")).isVisible();
+		assertThat(this.page.getByText("Your wallet is empty.")).hasCount(0);
+	}
+
+	@Test
+	void aSlowOldBalanceDoesNotReplaceTheNewOne() {
+		UUID account = this.wallet.openAccountWith("Slow Balance", "1000.00");
+		logInAs("Slow Balance");
+		assertThat(balance()).hasText("₱1,000.00");
+		Runnable answer = holdTheAnswerFrom("**/api/accounts/*", () -> button("Send money").click());
+		this.wallet.cashIn(WalletApi.newKey(), account, "5.00");
+		button("Refresh").click();
+		assertThat(balance()).hasText("₱1,005.00");
+
+		answer.run();
+
+		assertThat(balance()).hasText("₱1,005.00");
+	}
+
+	@Test
 	void showsWhenTheBalanceWasSpentSomewhereElse() {
 		UUID account = this.wallet.openAccountWith("Two Phones", "100.00");
 		UUID friend = this.wallet.openAccount("Friend");
@@ -2901,11 +2942,28 @@ class WebAppTest {
 		this.page.getByLabel("Show").selectOption("Money out");
 		assertThat(status("No entries of this kind.")).hasCount(1);
 		this.page.getByLabel("Show").selectOption("Money in");
-		assertThat(status("20 entries")).hasCount(1);
+		assertThat(status("The latest 20 entries")).hasCount(1);
 
 		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Friend"), "3.00");
 		this.page.getByLabel("Show").selectOption("Money out");
 		assertThat(status("1 entry")).hasCount(1);
+	}
+
+	@Test
+	void aSlowRefreshDoesNotTalkOverTheFilter() {
+		this.wallet.openAccountWith("Fast Listener", "100.00");
+		logInAs("Fast Listener");
+		assertThat(balance()).hasText("₱100.00");
+		this.page.getByLabel("Show").selectOption("Money in");
+		assertThat(status("1 entry")).hasCount(1);
+		Runnable answer = holdTheAnswerFrom("**/entries?direction=IN", () -> button("Refresh").click());
+		this.page.getByLabel("Show").selectOption("Money out");
+		assertThat(status("No entries of this kind.")).hasCount(1);
+
+		answer.run();
+
+		assertThat(status("Up to date")).hasCount(0);
+		assertThat(status("No entries of this kind.")).hasCount(1);
 	}
 
 	@Test
