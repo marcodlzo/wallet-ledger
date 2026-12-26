@@ -20,6 +20,7 @@ Built with Java 21, Spring Boot 4, Spring Security, Spring Data JPA, PostgreSQL 
 | Deadlock when A pays B while B pays A | Rows are always locked in the same order. | `ConcurrentTransferTest` |
 | A retry that pays twice | The `Idempotency-Key` header is claimed in the same database transaction as the transfer. | `ConcurrentTransferTest`, `LedgerApiTest` |
 | A lost reply | The web page says that the result is unknown, and retries with the same key. | `WebAppTest` |
+| Paying again after a lost reply and a logout or reload | The page remembers the payment and its key in this tab, and shows it again to the same person only. | `WebAppTest` |
 | Paying the wrong person | The payer sees a masked name, such as "Be••• S.", before confirming. | `RecipientApiTest`, `WebAppTest` |
 | Spending or viewing another user's money | Every request is checked against the owner of the account. | `LedgerApiTest`, `AccountApiTest` |
 | Users creating money for themselves | Only an agent can cash in, and nobody can become an agent through the API. | `LedgerApiTest` |
@@ -291,6 +292,9 @@ Business errors use the RFC 9457 problem format:
 - **The daily limit is per user, not per account.** A limit per account could be avoided by opening a second account. A lock on the user makes their transfers queue, so two at once cannot both use the last of the limit.
 - **Light and dark theme are the same list of named colors.** A test calculates the contrast of text in both, so a new color cannot make it hard to read.
 - **The web page keeps its token in `sessionStorage`.** It is sent in a header, so there is no cookie for another site to abuse (CSRF). The risk is an injected script, which the Content Security Policy blocks.
+- **The web page remembers a payment before it sends it.** Otherwise a logout, also the one after 5 idle minutes, or a reload would lose the key, and paying again could pay twice. It keeps the key, the request, the masked name and the time in `sessionStorage`, under the id of the user, until the server accepts or refuses the payment or the person dismisses it. Cash-ins and requests for money work the same way. The ledger never deletes a key, so a late retry can't pay twice. But if the first try never arrived, the retry pays now, so the page shows the date and says to look at the entries first.
+- **A cash-out code is never stored.** After a lost reply and a logout, the page can only remind the agent that a cash-out may have gone through, and when. The entries tell whether it did. The code works once, so starting again can't pay out twice.
+- **Paying a request and taking back a cash-in are not remembered.** The server does each of them only once, whatever the key, and the lists show whether it happened.
 - **A known device has its own login attempts.** This is the idea of [device cookies](https://owasp.org/www-community/Slow_Down_Online_Guessing_Attacks_with_Device_Cookies) from OWASP. The first login on a device returns a random device token. When the page sends it with a later login, wrong passwords count for that device, and not for the mobile number. The token lets nobody in. A stolen one gives 5 more guesses in 15 minutes, and an invented one gives none.
 - **The device token is kept in `localStorage`, not in a cookie.** It has to stay when the tab closes. A cookie would go along with every request, although only the login needs it. An injected script could read `localStorage`, but the Content Security Policy blocks such scripts, and the token is not a login. The page keeps the tokens of the last 5 people without saying whose they are, because others may use the same computer.
 - **A normal logout keeps the device known.** Otherwise strangers could lock out everyone who logs out after use. Logging out another device forgets it, because it may be lost. Changing the password forgets all other devices, because a thief may have logged in on one.
@@ -307,6 +311,8 @@ Business errors use the RFC 9457 problem format:
 - Registration has no limit. A script can open many wallets, and each one can look up more mobile numbers.
 - Nobody is notified of a request for money. They see it the next time they open or refresh their wallet.
 - Someone who was blocked can guess it, because all their open requests were declined at once and nobody answers the new ones. They can also open another wallet and ask again.
+- A payment with an unknown result is forgotten when the tab closes. The browser asks before that, but the person then has to look at their entries before they pay again.
+- After a logout, a payment with an unknown result stays in the memory of the tab until it is settled. The page never shows it to the next person, but someone who opens the developer tools could read its amount, note and masked name. For a request for money, that includes the mobile number of the person who was asked, because the server compares it with the first try.
 - The web page uses only the first account of each user, although the API allows more.
 - Pesos are the only currency.
 
