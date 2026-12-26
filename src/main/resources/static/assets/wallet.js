@@ -257,7 +257,12 @@ export async function showWallet(app, profile, navigation) {
       }
       return errors;
     },
-    describeLimit: async () => describeRemaining((await getTransferLimit()).remaining),
+    async describeLimit() {
+      const [{ remaining }] = await Promise.all([getTransferLimit(), refreshBalance()]);
+      return centavos(account.balance) < centavos(remaining)
+        ? describeBalance(account.balance)
+        : describeRemaining(remaining);
+    },
     offersRecent: true,
     takesNote: true,
     post: ({ accountId, name, amount, note }, key) => unfinished.send({
@@ -282,6 +287,12 @@ export async function showWallet(app, profile, navigation) {
       refresh();
     }
   });
+}
+
+function describeBalance(amount) {
+  return centavos(amount) === 0n
+    ? 'Your wallet is empty. Add money at a cash-in counter first.'
+    : `You have ${showPesos(amount)} to send.`;
 }
 
 function describeRemaining(amount) {

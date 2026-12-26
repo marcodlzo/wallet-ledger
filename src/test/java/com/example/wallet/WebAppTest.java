@@ -2194,6 +2194,34 @@ class WebAppTest {
 		assertThat(this.page.getByLabel("Amount")).isFocused();
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "Empty Sender, , Your wallet is empty. Add money at a cash-in counter first.",
+			"'Small Sender', 1005.00, 'You have ₱1,005.00 to send.'" })
+	void showsTheBalanceBeforeSendingIfItIsBelowTheDailyLimit(String person, String balance, String sentence) {
+		UUID account = this.wallet.openAccount(person);
+		if (balance != null) {
+			this.wallet.cashIn(WalletApi.newKey(), account, balance);
+		}
+		logInAs(person);
+
+		button("Send money").click();
+
+		assertThat(this.page.locator(".payment-limit")).hasText(sentence);
+	}
+
+	/** Adding money would not help before midnight. */
+	@Test
+	void saysThatTheDailyLimitIsReachedEvenIfTheWalletIsEmptyToo() {
+		UUID account = this.wallet.openAccountWith("Spent Sender", "50000.00");
+		this.wallet.transfer(WalletApi.newKey(), account, this.wallet.openAccount("Friend"), "50000.00");
+		logInAs("Spent Sender");
+
+		button("Send money").click();
+
+		assertThat(this.page.locator(".payment-limit"))
+			.hasText("You have reached your daily limit. You can send money again after midnight.");
+	}
+
 	@Test
 	void showsWhenTheBalanceWasSpentSomewhereElse() {
 		UUID account = this.wallet.openAccountWith("Two Phones", "100.00");
