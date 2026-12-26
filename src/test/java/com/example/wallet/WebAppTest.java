@@ -749,9 +749,12 @@ class WebAppTest {
 		logInAs("Cash Queue");
 		getCode();
 
-		this.page.clock().runFor(9 * 60_000);
-		assertThat(this.page.locator(".cash-code")).isVisible();
+		this.page.clock().runFor(8 * 60_000);
+		assertThat(button("Stay logged in")).isHidden();
 		this.page.clock().runFor(70_000);
+		assertThat(this.page.locator(".cash-code")).isVisible();
+		assertThat(button("Stay logged in")).isVisible();
+		this.page.clock().runFor(60_000);
 
 		assertThat(heading("Log in")).isVisible();
 	}
@@ -2499,6 +2502,89 @@ class WebAppTest {
 
 		assertThat(heading("Log in")).isVisible();
 		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("nobody used the page for 5 minutes");
+	}
+
+	/** People can read a long list with only the wheel of the mouse. */
+	@Test
+	void scrollingKeepsThePageOpen() {
+		this.wallet.openAccount("Wheel Reader");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Wheel Reader");
+		assertThat(heading("Wheel Reader")).isVisible();
+
+		this.page.clock().runFor(3 * 60_000);
+		this.page.mouse().wheel(0, 100);
+		this.page.waitForTimeout(200);
+		this.page.clock().runFor(3 * 60_000);
+		assertThat(heading("Wheel Reader")).isVisible();
+		this.page.clock().runFor(130_000);
+
+		assertThat(heading("Log in")).isVisible();
+	}
+
+	@Test
+	void someoneWhoIsStillThereCanStayLoggedIn() {
+		this.wallet.openAccountWith("Slow Typist", "100.00");
+		this.page.clock().install();
+		this.page.reload();
+		logInAs("Slow Typist");
+		button("Send money").click();
+		field("Amount").fill("12");
+		this.page.clock().runFor(3 * 60_000);
+		assertThat(button("Stay logged in")).isHidden();
+
+		this.page.clock().runFor(70_000);
+		assertThat(this.page.getByRole(AriaRole.ALERT)).containsText("You will be logged out in less than a minute");
+		assertThat(field("Amount")).isFocused();
+		button("Stay logged in").click();
+		assertThat(button("Stay logged in")).isHidden();
+		assertThat(field("Amount")).isFocused();
+
+		this.page.clock().runFor(3 * 60_000);
+		assertThat(field("Amount")).hasValue("12");
+		this.page.clock().runFor(70_000);
+		assertThat(button("Stay logged in")).isVisible();
+		field("Amount").press("5");
+		assertThat(button("Stay logged in")).isHidden();
+		assertThat(field("Amount")).hasValue("125");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "Security", "Counter", "Can’t reach the server" })
+	void everyScreenWarnsBeforeTheIdleLogout(String screen) {
+		this.wallet.openAccount("Screen Visitor");
+		this.page.clock().install();
+		this.page.reload();
+		this.page.clock().runFor(250_000);
+		assertThat(button("Stay logged in")).isHidden();
+		if (screen.equals("Counter")) {
+			logIn(WalletApi.AGENT_MOBILE_NUMBER, WalletApi.AGENT_PASSWORD);
+		}
+		else {
+			logInAs("Screen Visitor");
+			assertThat(heading("Screen Visitor")).isVisible();
+		}
+		if (screen.equals("Security")) {
+			button("Security").click();
+		}
+		else if (screen.startsWith("Can’t")) {
+			this.page.route("**/api/me", Route::abort);
+			this.page.reload();
+		}
+		assertThat(heading(screen)).isVisible();
+
+		this.page.clock().runFor(250_000);
+		assertThat(button("Stay logged in")).isVisible();
+		// Screen readers click without a key or a pointer.
+		button("Stay logged in").dispatchEvent("click");
+		assertThat(button("Stay logged in")).isHidden();
+		this.page.clock().runFor(2 * 60_000);
+		assertThat(heading(screen)).isVisible();
+		this.page.clock().runFor(190_000);
+
+		assertThat(heading("Log in")).isVisible();
+		assertThat(button("Stay logged in")).isHidden();
 	}
 
 	@Test

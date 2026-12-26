@@ -2,6 +2,7 @@ import { NoReplyError, getProfile, isLoggedIn, logOut } from './api.js';
 import { showCounter } from './counter.js';
 import { onAction, release, render, show } from './dom.js';
 import { onIdle } from './idle.js';
+import { hideIdleWarning, hideIdleWarningAfter, showIdleWarning } from './idle-warning.js';
 import { showLogin } from './login.js';
 import { showSecurity } from './security.js';
 import { showWallet } from './wallet.js';
@@ -56,6 +57,7 @@ function showOffline() {
 /** Nothing of the person who was logged in stays on the page, whatever it was waiting for. */
 function showLoginPage(notice) {
   release();
+  hideIdleWarning();
   latestLoad += 1;
   showLogin(app, start, notice);
 }
@@ -65,11 +67,21 @@ function leave() {
   showLoginPage();
 }
 
-onIdle(() => {
-  if (isLoggedIn()) {
-    logOut();
-    showLoginPage('You were logged out because nobody used the page for 5 minutes.');
-  }
+onIdle({
+  onLimit() {
+    if (isLoggedIn()) {
+      logOut();
+      showLoginPage('You were logged out because nobody used the page for 5 minutes.');
+    }
+  },
+  onWarning(isLastMinute) {
+    if (isLastMinute && isLoggedIn()) {
+      showIdleWarning();
+    } else {
+      hideIdleWarning();
+    }
+  },
+  onActivity: hideIdleWarningAfter,
 });
 
 window.addEventListener('login-expired', () => showLoginPage('Your login has expired. Log in again.'));
